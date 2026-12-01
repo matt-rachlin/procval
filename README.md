@@ -211,6 +211,14 @@ Every command takes `--json` (except `report`, which writes Markdown).
 | `procval plan tolerance --coverage --confidence --k-max [--sided]` | Smallest n for a normal tolerance interval inside the specs |
 | `procval report FILE.yaml [--protocol] [-o OUT.md]` | IQ/OQ/PQ protocol or report |
 
+Exit status, for every command:
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. For `report`, every item met its acceptance criterion (or `--protocol` was written). |
+| 1 | `report` only: at least one item failed its criterion. The report is still written. |
+| 2 | Usage, input or load error: a bad option, an unreadable CSV or YAML file, a missing or mistyped rule setting, impossible evidence (for example `failures: -3`), or data the method cannot use (for example a chart baseline with no variation). One `error:` line goes to stderr. |
+
 From Python:
 
 ```python

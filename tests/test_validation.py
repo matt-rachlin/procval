@@ -170,3 +170,46 @@ def test_bad_files_are_rejected(tmp_path: Path, old: str, new: str, message: str
     assert old in YAML
     with pytest.raises(ValueError, match=message):
         load(_write(tmp_path, YAML.replace(old, new, 1)))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("{n: 59, failures: 0}", "{n: 59, failures: -3}", "failures must be"),
+        ("{n: 59, failures: 0}", "{n: 59, failures: 60}", "failures must be"),
+        ("{n: 59, failures: 0}", "{n: 0, failures: 0}", "n must be"),
+        ("{n: 59, failures: 0}", "{n: 59.5, failures: 0}", "n must be"),
+        ("{n: 59, failures: 0}", "{n: '59', failures: 0}", "n must be"),
+        ("{n: 59, failures: 0}", "{n: 59, failures: true}", "failures must be"),
+        ("reliability: 0.95}", "reliability: 0.95, max_failures: -1}", "max_failures"),
+        ("min: 0.6, lsl: 0, usl: 6", "lsl: 0, usl: 6", "rule.min is required"),
+        ("min: 0.6, lsl: 0, usl: 6", "min: high, lsl: 0, usl: 6", "rule.min must be a number"),
+        ("min: 0.6, lsl: 0, usl: 6", "minimum: 0.6, lsl: 0, usl: 6", "unknown rule key"),
+        ("{values: [1, 3, 2, 4]}", "{values: [1, null, 2, 4]}", "values must be numbers"),
+        ("{values: [1, 3, 2, 4]}", "{values: [1, two, 2, 4]}", "values must be numbers"),
+        ("{values: [1, 3, 2, 4]}", "{values: 5}", "values must be a list"),
+        ("{values: [1, 3, 2, 4]}", "{values: [1, .nan, 2, 4]}", "finite"),
+        ("min: 0.6, lsl: 0, usl: 6", "min: 0.6, lsl: 0, usl: 6, lower_bound: maybe", "true or"),
+        ("min: 0.6, lsl: 0, usl: 6", "min: 0.6, lsl: 0, usl: 6, confidence: 1.5", "confidence"),
+        ("coverage: 0.9, confidence: 0.9", "coverage: 2, confidence: 0.9", "coverage"),
+        ("type: all_within, lsl: 0, usl: 3", "type: all_within, lsl: '0', usl: 3", "rule.lsl"),
+        ("rule: {type: check}\n        result: pass", "rule: {type: check, min: 1}", "unknown"),
+        ("rule: {type: check}\n        result: pass", "rule: check", "rule must be a mapping"),
+    ],
+)
+def test_bad_rule_values_are_rejected(tmp_path: Path, old: str, new: str, message: str) -> None:
+    """Impossible or mistyped rule settings and evidence fail at load with a clear message,
+    rather than evaluating to a verdict (the review found failures: -3 reported PASS)."""
+    assert old in YAML
+    with pytest.raises(ValueError, match=message):
+        load(_write(tmp_path, YAML.replace(old, new, 1)))
+
+
+def test_cpk_min_subgroup_size_is_checked(tmp_path: Path) -> None:
+    text = YAML.replace(
+        "rule: {type: ppk_min, min: 0.6, lsl: 0, usl: 6}",
+        "rule: {type: cpk_min, min: 0.6, lsl: 0, usl: 6, subgroup_size: 0}",
+        1,
+    )
+    with pytest.raises(ValueError, match="subgroup_size"):
+        load(_write(tmp_path, text))

@@ -16,6 +16,7 @@ from typing import Annotated, Any
 
 import numpy as np
 import typer
+import yaml
 
 from procval import __version__
 from procval._csvio import column, floats, read_columns
@@ -45,10 +46,17 @@ from procval.sampling import (
 )
 from procval.validation import evaluate, load, render_protocol, render_report
 
+_EXIT_HELP = (
+    "Exit status: 0 success; 1 the report found items that failed their acceptance criteria; "
+    "2 a usage, input or load error (bad option, unreadable or invalid file, data the method "
+    "cannot use)."
+)
+
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
     help="Statistics for manufacturing process validation. Not regulatory advice.",
+    epilog=_EXIT_HELP,
 )
 
 
@@ -315,6 +323,12 @@ def chart_command(
                         raise ValueError("an np chart needs a constant sample size")
                     n = float(n[0])
                 charts = [np_chart(values, n, baseline)]
+        for c in charts:
+            if not np.all(c.sigma > 0):
+                raise ValueError(
+                    f"{c.name} chart: the baseline has no variation (sigma of the plotted "
+                    "statistic is zero), so its limits and run rules are undefined"
+                )
     except ValueError as exc:
         raise _fail(str(exc)) from exc
     chosen = _rule_sets(rules)
@@ -600,7 +614,12 @@ def report_command(
         Path | None, typer.Option("--output", "-o", help="Write Markdown here.")
     ] = None,
 ) -> None:
-    """IQ/OQ/PQ protocol or report as Markdown. Exit 1 when any item fails."""
+    """IQ/OQ/PQ protocol or report as Markdown.
+
+    Exit status: 0 all items pass (or the protocol was written); 1 at least one item failed its
+    acceptance criterion (the report is still written); 2 the file could not be read or is
+    invalid (YAML syntax, a missing or mistyped rule setting, impossible evidence).
+    """
     try:
         plan = load(path)
         if protocol:
@@ -608,7 +627,7 @@ def report_command(
         else:
             results = evaluate(plan)
             text, failed = render_report(plan, results), not all(r.passed for r in results)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, yaml.YAMLError) as exc:
         raise _fail(str(exc)) from exc
     if output is None:
         typer.echo(text, nl=False)

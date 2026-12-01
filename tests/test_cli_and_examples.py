@@ -271,3 +271,55 @@ def test_report_cli(tmp_path: Path) -> None:
     assert failed.exit_code == 1
     assert "(FAIL)" in failed.output
     assert "Overall: **FAIL**" in out.read_text()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "protocol: {id: X, title: T\nstages: [",  # YAML syntax error
+        "- just\n- a list\n",
+        "protocol: {id: X, title: T}\nstages:\n  - id: S\n    items:\n"
+        "      - id: a\n        rule: {type: attribute, confidence: 0.95, reliability: 0.95}\n"
+        "        data: {n: 59, failures: -3}\n",
+        "protocol: {id: X, title: T}\nstages:\n  - id: S\n    items:\n"
+        "      - id: a\n        rule: {type: ppk_min, lsl: 0, usl: 6}\n"
+        "        data: {values: [1, 2, 3]}\n",
+        "protocol: {id: X, title: T}\nstages:\n  - id: S\n    items:\n"
+        "      - id: a\n        rule: {type: mean_within, lsl: 0, usl: 6}\n"
+        "        data: {values: [1, null, 3]}\n",
+        "protocol: {id: X, title: T}\nstages:\n  - id: S\n    items:\n"
+        "      - id: a\n        rule: {type: check}\n",
+    ],
+)
+def test_report_load_errors_exit_2(tmp_path: Path, text: str) -> None:
+    """Every load or usage error is exit 2 with one clean line, never a traceback or a
+    verdict; exit 1 is kept for items that fail their criteria."""
+    path = tmp_path / "bad.yaml"
+    path.write_text(text, encoding="utf-8")
+    result = runner.invoke(app, ["report", str(path)])
+    assert result.exit_code == 2, result.output
+    assert "error:" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_exit_codes_are_documented() -> None:
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    assert "Exit status" in result.output
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "Exit status" in readme
+
+
+@pytest.mark.parametrize(("kind", "value"), [("imr", "5"), ("c", "0"), ("xbar-r", "5")])
+def test_chart_on_constant_data_is_a_clean_error(tmp_path: Path, kind: str, value: str) -> None:
+    """Zero variation in the baseline leaves sigma at zero: limits collapse and the run rules
+    are undefined. The command says so and exits 2 (the review found a traceback)."""
+    data = tmp_path / "const.csv"
+    data.write_text("x\n" + f"{value}\n" * 12, encoding="utf-8")
+    args = ["chart", str(data), "-t", kind, "-c", "x"]
+    if kind == "xbar-r":
+        args += ["--subgroup-size", "3"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert "no variation" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)

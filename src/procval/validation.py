@@ -136,13 +136,44 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_RULE_KEYS: dict[str, frozenset[str]] = {
+    "check": frozenset({"type"}),
+    "all_within": frozenset({"type", "lsl", "usl"}),
+    "mean_within": frozenset({"type", "lsl", "usl"}),
+    "ppk_min": frozenset({"type", "lsl", "usl", "min", "lower_bound", "confidence"}),
+    "cpk_min": frozenset({"type", "lsl", "usl", "min", "subgroup_size"}),
+    "tolerance": frozenset({"type", "lsl", "usl", "coverage", "confidence"}),
+    "attribute": frozenset({"type", "confidence", "reliability", "max_failures"}),
+}
+_ITEM_KEYS = frozenset({"id", "description", "rule", "settings", "result", "data"})
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
 def _num(rule: Mapping[str, Any], key: str, where: str) -> float | None:
     value = rule.get(key)
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    if not _is_number(value) or not math.isfinite(float(value)):
         raise _fail(where, f"rule.{key} must be a number")
     return float(value)
+
+
+def _fraction(rule: Mapping[str, Any], key: str, where: str, required: bool = False) -> None:
+    v = _num(rule, key, where)
+    if v is None and not required:
+        return
+    if v is None or not 0 < v < 1:
+        raise _fail(where, f"rule.{key} must be a number in (0, 1)")
+
+
+def _count(value: object, name: str, where: str, minimum: int) -> int:
+    """An integer count at least ``minimum`` (YAML ``59``, not ``59.5``, ``'59'`` or ``true``)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise _fail(where, f"{name} must be a whole number of at least {minimum}, got {value!r}")
+    return value
 
 
 def _limits(rule: Mapping[str, Any], where: str) -> tuple[float | None, float | None]:
@@ -154,6 +185,47 @@ def _limits(rule: Mapping[str, Any], where: str) -> tuple[float | None, float | 
     return lsl, usl
 
 
+def _check_rule(rule: Mapping[str, Any], where: str) -> None:
+    """Check a rule's keys and value types; raise ``ValueError`` with a clean message."""
+    kind = rule["type"]
+    unknown = sorted(str(k) for k in rule if k not in _RULE_KEYS[kind])
+    if unknown:
+        allowed = ", ".join(sorted(_RULE_KEYS[kind] - {"type"})) or "none"
+        raise _fail(where, f"unknown rule key {', '.join(unknown)} for {kind} (allowed: {allowed})")
+    if kind in _NUMERIC_RULES:
+        _limits(rule, where)
+    if kind in ("ppk_min", "cpk_min"):
+        if rule.get("min") is None:
+            raise _fail(where, f"rule.min is required for {kind}")
+        _num(rule, "min", where)
+    if kind == "ppk_min":
+        if "lower_bound" in rule and not isinstance(rule["lower_bound"], bool):
+            raise _fail(where, "rule.lower_bound must be true or false")
+        _fraction(rule, "confidence", where)
+    if kind == "cpk_min" and "subgroup_size" in rule:
+        _count(rule["subgroup_size"], "rule.subgroup_size", where, 1)
+    if kind == "tolerance":
+        _fraction(rule, "coverage", where)
+        _fraction(rule, "confidence", where)
+    if kind == "attribute":
+        _fraction(rule, "confidence", where, required=True)
+        _fraction(rule, "reliability", where, required=True)
+        if "max_failures" in rule:
+            _count(rule["max_failures"], "rule.max_failures", where, 0)
+
+
+def _inline_values(raw: object, where: str) -> FloatArray:
+    if not isinstance(raw, list):
+        raise _fail(where, "data.values must be a list of numbers")
+    if not all(_is_number(v) for v in raw):
+        bad = next(v for v in raw if not _is_number(v))
+        raise _fail(where, f"data.values must be numbers, found {bad!r}")
+    arr = np.asarray([float(v) for v in raw], dtype=np.float64)
+    if not np.all(np.isfinite(arr)):
+        raise _fail(where, "data.values must be finite numbers")
+    return arr
+
+
 def _load_item(raw: Any, stage: str, base: Path, files: dict[str, str]) -> Item:
     if not isinstance(raw, dict):
         raise _fail(stage, "each item must be a mapping")
@@ -161,10 +233,16 @@ def _load_item(raw: Any, stage: str, base: Path, files: dict[str, str]) -> Item:
     where = f"{stage}/{item_id or '?'}"
     if not item_id:
         raise _fail(where, "item needs an id")
+    unknown = sorted(str(k) for k in raw if k not in _ITEM_KEYS)
+    if unknown:
+        raise _fail(where, f"unknown item key {', '.join(unknown)}")
     rule = raw.get("rule")
-    if not isinstance(rule, dict) or rule.get("type") not in RULES:
+    if not isinstance(rule, dict):
+        raise _fail(where, "rule must be a mapping with a type, e.g. {type: check}")
+    if rule.get("type") not in RULES:
         raise _fail(where, f"rule.type must be one of {', '.join(RULES)}")
     kind = rule["type"]
+    _check_rule(rule, where)
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict):
         raise _fail(where, "settings must be a mapping")
@@ -172,34 +250,37 @@ def _load_item(raw: Any, stage: str, base: Path, files: dict[str, str]) -> Item:
     source = None
     counts = None
     result = raw.get("result")
+    data = raw.get("data")
+    if data is not None and not isinstance(data, dict):
+        raise _fail(where, "data must be a mapping")
     if kind in _NUMERIC_RULES:
-        _limits(rule, where)
-        data = raw.get("data")
-        if isinstance(data, dict) and "values" in data:
-            values = np.asarray([float(v) for v in data["values"]], dtype=np.float64)
+        if data is not None and "values" in data:
+            values = _inline_values(data["values"], where)
             source = "inline"
-        elif isinstance(data, dict) and "file" in data and "column" in data:
+        elif data is not None and "file" in data and "column" in data:
             rel = str(data["file"])
             path = (base / rel).resolve()
             if not path.is_file():
                 raise _fail(where, f"data file {rel!r} not found")
             files.setdefault(rel, _sha256(path.read_bytes()))
             values = floats(column(read_columns(path), str(data["column"])), str(data["column"]))
+            if not np.all(np.isfinite(values)):
+                raise _fail(where, f"column {data['column']!r} must hold finite numbers")
             source = f"{rel}, column {data['column']}"
         elif data is not None:
             raise _fail(where, "data needs either values: [...] or file: and column:")
         if values is not None and values.size < 2:
             raise _fail(where, "at least two values are needed")
-    elif kind == "attribute":
-        for key in ("confidence", "reliability"):
-            v = _num(rule, key, where)
-            if v is None or not 0 < v < 1:
-                raise _fail(where, f"rule.{key} must be in (0, 1)")
-        data = raw.get("data")
-        if data is not None:
-            if not isinstance(data, dict) or "n" not in data or "failures" not in data:
-                raise _fail(where, "attribute data needs n: and failures:")
-            counts = (int(data["n"]), int(data["failures"]))
+    elif kind == "attribute" and data is not None:
+        if "n" not in data or "failures" not in data:
+            raise _fail(where, "attribute data needs n: and failures:")
+        n = _count(data["n"], "data.n", where, 1)
+        f = _count(data["failures"], "data.failures", where, 0)
+        if f > n:
+            raise _fail(where, f"data.failures must be between 0 and n = {n}, got {f}")
+        counts = (n, f)
+    elif data is not None:
+        raise _fail(where, f"a {kind} item takes no data:")
     if result is not None:
         result = str(result).lower()
         if kind != "check" or result not in ("pass", "fail"):
@@ -219,7 +300,10 @@ def _load_item(raw: Any, stage: str, base: Path, files: dict[str, str]) -> Item:
 def load(path: Path) -> Plan:
     """Read and check a validation YAML file; data file paths are relative to it."""
     raw_bytes = path.read_bytes()
-    doc = yaml.safe_load(raw_bytes)
+    try:
+        doc = yaml.safe_load(raw_bytes)
+    except yaml.YAMLError as exc:
+        raise _fail(str(path), f"not valid YAML: {exc}".replace("\n", " ")) from exc
     if not isinstance(doc, dict):
         raise _fail(str(path), "expected a mapping at the top level")
     meta = doc.get("protocol")
