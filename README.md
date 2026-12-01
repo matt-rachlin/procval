@@ -189,12 +189,13 @@ No chart image is included: procval does not draw charts yet (the `plot` extra i
 procval needs Python 3.13. It is not on PyPI yet; install from a checkout:
 
 ```bash
-git clone <this repository> procval && cd procval
+git clone https://github.com/matt-rachlin/procval && cd procval
 uv sync                 # library, CLI and development tools
 uv run procval --help
 ```
 
-or `pip install .` in a Python 3.13 environment.
+or `pip install .` in a Python 3.13 environment, or install the command alone with
+`uv tool install git+https://github.com/matt-rachlin/procval`.
 
 ## Usage
 
@@ -285,7 +286,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
-      - run: uv tool install git+<this repository>
+      # Pin a commit (git+https://...procval@<sha>) so the report names a fixed version.
+      - run: uv tool install git+https://github.com/matt-rachlin/procval
       - run: procval report validation/sealer.yaml -o sealer-report.md
       - uses: actions/upload-artifact@v4
         if: always()

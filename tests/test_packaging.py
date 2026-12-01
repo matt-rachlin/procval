@@ -22,3 +22,10 @@ def test_exclude_newer_lives_in_the_project() -> None:
 
 def test_py_typed_marker_ships() -> None:
     assert (ROOT / "src" / "procval" / "py.typed").exists()
+
+
+def test_readme_names_the_repository() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "<this repository>" not in readme
+    assert "git clone https://github.com/matt-rachlin/procval" in readme
+    assert "uv tool install git+https://github.com/matt-rachlin/procval" in readme
