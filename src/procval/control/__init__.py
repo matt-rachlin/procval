@@ -1,6 +1,7 @@
 """Control charts, their constants and run rules (Western Electric and Nelson)."""
 
 from procval.control.charts import (
+    DISPERSION_CHARTS,
     Chart,
     c_chart,
     imr_chart,
@@ -31,6 +32,7 @@ from procval.control.rules import (
 )
 
 __all__ = [
+    "DISPERSION_CHARTS",
     "NELSON_RULES",
     "WESTERN_ELECTRIC_RULES",
     "Chart",

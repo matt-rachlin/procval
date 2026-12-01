@@ -22,6 +22,7 @@ from procval import __version__
 from procval._csvio import column, floats, read_columns
 from procval.capability import CapabilityReport, Interval, SigmaMethod, capability
 from procval.control import (
+    DISPERSION_CHARTS,
     NELSON_RULES,
     WESTERN_ELECTRIC_RULES,
     Chart,
@@ -242,6 +243,26 @@ def _rule_sets(rules: RuleSet) -> dict[str, Rule]:
     return chosen
 
 
+class DispersionRules(StrEnum):
+    """Which run rules the R, S and MR charts get."""
+
+    test1 = "test1"
+    all = "all"
+
+
+# Test 1 (one point beyond 3 sigma) in each rule set; the only rule applied to a dispersion
+# chart by default.
+_TEST_1 = ("WE1", "N1")
+
+
+def _rules_for(
+    chart: Chart, chosen: dict[str, Rule], dispersion: DispersionRules
+) -> dict[str, Rule]:
+    if chart.name in DISPERSION_CHARTS and dispersion is DispersionRules.test1:
+        return {k: v for k, v in chosen.items() if k in _TEST_1}
+    return chosen
+
+
 def _chart_record(chart: Chart, rules: dict[str, Rule]) -> dict[str, Any]:
     return {
         "name": chart.name,
@@ -252,6 +273,7 @@ def _chart_record(chart: Chart, rules: dict[str, Rule]) -> dict[str, Any]:
         "values": [float(v) for v in chart.values],
         "out_of_limits": chart.out_of_limits(),
         "rules": apply_rules(rules, chart.values, chart.center, chart.sigma) if rules else {},
+        "dispersion": chart.name in DISPERSION_CHARTS,
     }
 
 
@@ -261,7 +283,7 @@ def _limit_text(value: float | list[float]) -> str:
     return f"varies ({min(value):.6g} to {max(value):.6g})"
 
 
-def _chart_text(records: list[dict[str, Any]], kind: str) -> str:
+def _chart_text(records: list[dict[str, Any]], kind: str, dispersion: DispersionRules) -> str:
     lines = [f"procval {__version__} chart {kind} (indices are 0-based)"]
     for rec in records:
         lines.append("")
@@ -281,6 +303,8 @@ def _chart_text(records: list[dict[str, Any]], kind: str) -> str:
         quiet = [rule for rule, hits in rec["rules"].items() if not hits]
         if quiet:
             lines.append(f"  no signal: {', '.join(quiet)}")
+        if rec["dispersion"] and rec["rules"] and dispersion is DispersionRules.test1:
+            lines.append("  run rules: test 1 only on a dispersion chart (--dispersion-rules all)")
     return "\n".join(lines)
 
 
@@ -305,6 +329,13 @@ def chart_command(
         int | None, typer.Option(help="Leading subgroups or points used for the limits.")
     ] = None,
     rules: Annotated[RuleSet, typer.Option(help="Run rules to apply.")] = RuleSet.we,
+    dispersion_rules: Annotated[
+        DispersionRules,
+        typer.Option(
+            help="Rules for R, S and MR charts: test1 (beyond 3 sigma only, default) or all. "
+            "The zone and run rules raise false alarms on these skewed statistics."
+        ),
+    ] = DispersionRules.test1,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
 ) -> None:
     """Control chart limits, points beyond them and run-rule signals."""
@@ -343,12 +374,12 @@ def chart_command(
     except ValueError as exc:
         raise _fail(str(exc)) from exc
     chosen = _rule_sets(rules)
-    records = [_chart_record(c, chosen) for c in charts]
+    records = [_chart_record(c, _rules_for(c, chosen, dispersion_rules)) for c in charts]
     if as_json:
         out = {"procval_version": __version__, "chart": kind.value, "charts": records}
         typer.echo(json.dumps(out, indent=2, allow_nan=False, default=_json_default))
     else:
-        typer.echo(_chart_text(records, kind.value))
+        typer.echo(_chart_text(records, kind.value, dispersion_rules))
 
 
 def _json_default(obj: object) -> object:

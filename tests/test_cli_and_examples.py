@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 from typer.testing import CliRunner
 
@@ -348,3 +349,25 @@ def test_capability_text_withholds_within_sigma_intervals() -> None:
             lines.setdefault(ln.split()[0], ln)
     assert "not provided" in lines["Cp"] and "not provided" in lines["Cpk"]
     assert "[" in lines["Pp"] and "[" in lines["Ppk"]
+
+
+def test_dispersion_charts_get_test_1_only_by_default(tmp_path: Path) -> None:
+    """Zone and run rules assume a symmetric, roughly normal statistic; the MR and R
+    distributions are skewed and their points are correlated (MR), so the review measured
+    0.99 (MR) and 0.70 (R) of in-control series signalling under the four WE rules. By default
+    the dispersion chart gets test 1 (beyond the limits) only; --dispersion-rules all restores
+    the full set."""
+    data = tmp_path / "ind.csv"
+    rng = np.random.default_rng(1)
+    data.write_text("x\n" + "".join(f"{v:.6f}\n" for v in rng.standard_normal(60)))
+    base = ["chart", str(data), "-t", "imr", "-c", "x", "--rules", "both", "--json"]
+    default = json.loads(runner.invoke(app, base).output)["charts"]
+    assert sorted(default[0]["rules"]) == sorted(
+        ["WE1", "WE2", "WE3", "WE4", "N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8"]
+    )
+    assert sorted(default[1]["rules"]) == ["N1", "WE1"]
+    full = runner.invoke(app, [*base, "--dispersion-rules", "all"])
+    assert full.exit_code == 0, full.output
+    assert len(json.loads(full.output)["charts"][1]["rules"]) == 12
+    text = runner.invoke(app, base[:-1])
+    assert "MR chart" in text.output and "test 1 only" in text.output, text.output

@@ -20,6 +20,7 @@ import numpy.typing as npt
 from procval.control.constants import chart_constants, d2
 
 __all__ = [
+    "DISPERSION_CHARTS",
     "Chart",
     "c_chart",
     "imr_chart",
@@ -31,6 +32,12 @@ __all__ = [
 ]
 
 FloatArray = npt.NDArray[np.float64]
+
+#: Names of the charts that plot a dispersion statistic (range, standard deviation, moving
+#: range). Their statistics are skewed, and moving ranges are correlated, so the zone and run
+#: rules (tests 2 and up) give many false alarms on them; the command line applies test 1 only
+#: to these charts unless asked for more (docs/accuracy.md has the measured rates).
+DISPERSION_CHARTS = frozenset({"R", "S", "MR"})
 
 
 @dataclass(frozen=True, slots=True)
