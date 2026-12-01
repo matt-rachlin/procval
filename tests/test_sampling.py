@@ -18,6 +18,7 @@ from procval.sampling import (
     demonstrated_reliability,
     k_one_sided,
     k_two_sided,
+    lot_defectives,
     oc_binomial,
     oc_hypergeometric,
     reliability_sample_size,
@@ -211,3 +212,19 @@ def test_tolerance_factor_properties(n: int, p: float, c: float) -> None:
     assert k1 > float(stats.norm.ppf(p))
     assert k_two_sided(n + 5, p, c) < k2
     assert k_one_sided(n + 5, p, c) < k1
+
+
+@pytest.mark.parametrize(
+    ("p", "lot", "expected"),
+    [(0.005, 100, 1), (0.015, 100, 2), (0.025, 100, 3), (0.004, 100, 0), (0.1, 7, 1)],
+)
+def test_lot_defectives_rounds_half_up(p: float, lot: int, expected: int) -> None:
+    """D = floor(p N + 1/2) on the decimal value of p (round half up). Python's round() would
+    give 0 for 0.5 and 2 for 2.5 (round half to even); closed form by hand."""
+    assert lot_defectives(p, lot) == expected
+
+
+def test_hypergeometric_plan_reports_lot_defectives() -> None:
+    plan = single_sampling_plan(0.01, 0.05, lot_size=500)
+    assert (plan.d_aql, plan.d_rql) == (5, 25)
+    assert single_sampling_plan(0.01, 0.05).d_aql is None

@@ -389,3 +389,20 @@ def test_non_comma_delimiter_is_a_clear_error(tmp_path: Path, sep: str) -> None:
     result = runner.invoke(app, ["capability", str(data), "-c", "x", "--usl", "9"])
     assert result.exit_code == 2
     assert "comma-separated only" in result.output
+
+
+def test_plan_attribute_lot_prints_defectives_and_warns() -> None:
+    """Lot 100, AQL 0.004: D_AQL = floor(0.4 + 0.5) = 0, so Pa(AQL) = 1 and the producer's
+    risk is not tested; the command must say so."""
+    result = runner.invoke(
+        app, ["plan", "attribute", "--aql", "0.004", "--rql", "0.05", "--lot-size", "100"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "D at AQL = 0" in result.output and "D at RQL = 5" in result.output
+    assert "warning" in result.output
+    as_json = runner.invoke(
+        app,
+        ["plan", "attribute", "--aql", "0.01", "--rql", "0.05", "--lot-size", "500", "--json"],
+    )
+    rec = json.loads(as_json.output)
+    assert (rec["d_aql"], rec["d_rql"]) == (5, 25)

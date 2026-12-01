@@ -39,6 +39,7 @@ from procval.control.rules import Rule
 from procval.msa import GaugeRR, grr_anova, grr_array, grr_average_range
 from procval.sampling import (
     demonstrated_reliability,
+    lot_defectives,
     oc_binomial,
     oc_hypergeometric,
     reliability_sample_size,
@@ -552,7 +553,7 @@ def plan_attribute(
         if lot_size is None:
             pa = oc_binomial(plan.n, plan.c, q)
         else:
-            pa = oc_hypergeometric(lot_size, plan.n, plan.c, round(q * lot_size))
+            pa = oc_hypergeometric(lot_size, plan.n, plan.c, lot_defectives(q, lot_size))
         oc.append({"p": q, "pa": pa})
     if as_json:
         out = {"procval_version": __version__, **asdict(plan), "oc": oc}
@@ -563,6 +564,22 @@ def plan_attribute(
         f"procval {__version__} plan attribute ({model})",
         f"AQL {aql:g} (producer risk <= {alpha:g}), RQL {rql:g} (consumer risk <= {beta:g})",
         "",
+        *(
+            []
+            if plan.d_aql is None
+            else [
+                f"lot defectives: D at AQL = {plan.d_aql}, D at RQL = {plan.d_rql} "
+                "(D = floor(p N + 1/2), round half up)"
+            ]
+        ),
+        *(
+            [
+                "warning: D at AQL is 0, so Pa(AQL) = 1 for any plan and the producer's risk "
+                "is not tested; the plan is set by the RQL alone"
+            ]
+            if plan.d_aql == 0
+            else []
+        ),
         f"sample n = {plan.n}, accept if at most c = {plan.c} nonconforming",
         f"achieved: Pa(AQL) = {plan.pa_aql:.4f} (producer risk {plan.producer_risk:.4f}), "
         f"Pa(RQL) = {plan.pa_rql:.4f} (consumer risk {plan.consumer_risk:.4f})",

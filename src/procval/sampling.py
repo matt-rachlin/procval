@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Literal, overload
 
 import numpy as np
@@ -29,6 +30,7 @@ __all__ = [
     "demonstrated_reliability",
     "k_one_sided",
     "k_two_sided",
+    "lot_defectives",
     "oc_binomial",
     "oc_hypergeometric",
     "reliability_sample_size",
@@ -114,6 +116,8 @@ class SamplingPlan:
     pa_rql: float
     model: str
     lot_size: int | None = None
+    d_aql: int | None = None
+    d_rql: int | None = None
 
     @property
     def producer_risk(self) -> float:
@@ -124,6 +128,20 @@ class SamplingPlan:
     def consumer_risk(self) -> float:
         """``Pa(RQL)``: the chance of accepting a lot at the RQL."""
         return self.pa_rql
+
+
+def lot_defectives(p: float, lot_size: int) -> int:
+    """Nonconforming items in a lot of ``N`` at fraction ``p``: ``D = floor(p N + 1/2)``.
+
+    Round half up, computed on the decimal value of ``p`` as written (``Fraction(repr(p))``),
+    so ``0.025 * 100`` gives 3 and ``0.005 * 100`` gives 1. Python's ``round`` rounds half to
+    even and would give 2 and 0.
+    """
+    if lot_size < 1:
+        raise ValueError("lot_size must be at least 1")
+    _check_prob("p", p, open_low=False)
+    exact = Fraction(repr(p)) * lot_size
+    return math.floor(exact + Fraction(1, 2))
 
 
 def single_sampling_plan(
@@ -137,8 +155,10 @@ def single_sampling_plan(
     """Smallest single sampling plan with ``Pa(AQL) >= 1 - alpha`` and ``Pa(RQL) <= beta``.
 
     Without ``lot_size`` the binomial (type B) model is used. With a lot size the
-    hypergeometric (type A) model is used, with ``D = round(p N)`` nonconforming items at each
-    quality level.
+    hypergeometric (type A) model is used, with ``D = floor(p N + 1/2)`` nonconforming items at
+    each quality level (:func:`lot_defectives`, round half up); the plan records them as
+    ``d_aql`` and ``d_rql``. When ``d_aql`` is 0, ``Pa(AQL)`` is 1 for every plan and the
+    producer's risk is not tested: the plan is set by the RQL alone.
 
     Search: for ``c = 0, 1, 2, ...`` find the smallest ``n`` with ``Pa(RQL) <= beta`` (``Pa``
     falls as ``n`` grows, so bisection applies) and accept the first ``c`` whose ``n`` also
@@ -157,7 +177,7 @@ def single_sampling_plan(
     if lot_size is not None:
         if lot_size < 2:
             raise ValueError("lot_size must be at least 2")
-        d_aql, d_rql = round(aql * lot_size), round(rql * lot_size)
+        d_aql, d_rql = lot_defectives(aql, lot_size), lot_defectives(rql, lot_size)
         if d_rql <= d_aql:
             raise ValueError("the lot is too small to tell the AQL from the RQL")
         upper = lot_size
@@ -189,7 +209,11 @@ def single_sampling_plan(
         n = lo
         pa_aql = pa(n, c, aql)
         if pa_aql >= 1.0 - alpha:
-            return SamplingPlan(n, c, aql, rql, pa_aql, pa(n, c, rql), model, lot_size)
+            if lot_size is None:
+                return SamplingPlan(n, c, aql, rql, pa_aql, pa(n, c, rql), model)
+            return SamplingPlan(
+                n, c, aql, rql, pa_aql, pa(n, c, rql), model, lot_size, d_aql, d_rql
+            )
     raise ValueError(f"no plan with n <= {upper} meets both risks")
 
 
