@@ -29,3 +29,18 @@ def test_readme_names_the_repository() -> None:
     assert "<this repository>" not in readme
     assert "git clone https://github.com/matt-rachlin/procval" in readme
     assert "uv tool install git+https://github.com/matt-rachlin/procval" in readme
+
+
+def test_ci_pins_actions_and_enforces_coverage() -> None:
+    """Actions pinned to full commit SHAs (verified against the release pages by the
+    coordinator), uv pinned to the version that wrote uv.lock, Python 3.13 and 3.14 in the
+    matrix and a coverage floor of 95 percent."""
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" in ci
+    assert "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d" in ci
+    assert 'version: "0.11.21"' in ci
+    assert '"3.13"' in ci and '"3.14"' in ci
+    assert "--cov-fail-under=95" in ci
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in readme
+    assert "@v4" not in readme and "@v5" not in readme

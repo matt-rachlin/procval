@@ -282,21 +282,23 @@ jobs:
   validation-report:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.13"
       # Pin a commit (git+https://...procval@<sha>) so the report names a fixed version.
       - run: uv tool install git+https://github.com/matt-rachlin/procval
       - run: procval report validation/sealer.yaml -o sealer-report.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: sealer-report
           path: sealer-report.md
 ```
 
-procval's own CI (`.github/workflows/ci.yml`) runs ruff, mypy and pytest on every push.
+procval's own CI (`.github/workflows/ci.yml`) runs ruff, mypy and pytest with a 95 % line
+coverage floor on Python 3.13 and 3.14, on every push. Actions are pinned to commit SHAs and
+uv to the version that wrote `uv.lock`.
 
 ## License
 

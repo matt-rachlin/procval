@@ -24,6 +24,7 @@ dev = [
     "hypothesis>=6.100",
     "mypy>=1.13",
     "pytest>=8.3",
+    "pytest-cov>=6.0",
     "ruff>=0.8",
     "scipy-stubs>=1.14",
     "types-pyyaml>=6.0",
