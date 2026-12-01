@@ -213,3 +213,14 @@ def test_cpk_min_subgroup_size_is_checked(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="subgroup_size"):
         load(_write(tmp_path, text))
+
+
+def test_cpk_min_lower_bound_is_refused(tmp_path: Path) -> None:
+    """A lower confidence bound needs an interval; none is offered for within-sigma Cpk."""
+    text = YAML.replace(
+        "rule: {type: ppk_min, min: 0.6, lsl: 0, usl: 6}",
+        "rule: {type: cpk_min, min: 0.6, lsl: 0, usl: 6, lower_bound: true}",
+        1,
+    )
+    with pytest.raises(ValueError, match="ppk_min only"):
+        load(_write(tmp_path, text))

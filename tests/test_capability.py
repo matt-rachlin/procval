@@ -189,7 +189,7 @@ def test_capability_report_two_and_one_sided() -> None:
     assert rep.pp == pytest.approx(1.0 / s)
     assert rep.ppk == pytest.approx(2.5 / (3.0 * s))
     assert rep.target == pytest.approx(3.0)
-    assert rep.cp_ci is not None and rep.cpm_ci is not None
+    assert rep.pp_ci is not None and rep.cpm_ci is not None
     one = capability([1.0, 3.0, 2.0, 4.0], usl=6.0)
     assert one.cp is None and one.pp is None and one.cpm is None
     assert one.ppk == pytest.approx(3.5 / (3.0 * s))
@@ -218,7 +218,7 @@ def test_capability_invariants(data: list[float], lsl: float, width: float) -> N
     assert rep.cpk <= rep.cp + 1e-12
     assert rep.ppk <= rep.pp + 1e-12
     assert rep.cpm <= rep.pp + 1e-12
-    for est, ci in ((rep.cp, rep.cp_ci), (rep.cpk, rep.cpk_ci), (rep.cpm, rep.cpm_ci)):
+    for est, ci in ((rep.pp, rep.pp_ci), (rep.ppk, rep.ppk_ci), (rep.cpm, rep.cpm_ci)):
         assert ci is not None
         assert ci.lower <= est <= ci.upper
 
@@ -241,3 +241,35 @@ def test_centered_process_has_cpk_equal_cp(lsl: float, width: float, sigma: floa
     mid = (lsl + usl) / 2.0
     assert cpk(mid, sigma, lsl, usl) == pytest.approx(cp(lsl, usl, sigma), rel=1e-9)
     assert cpm(lsl, usl, mid, sigma) == pytest.approx(cp(lsl, usl, sigma), rel=1e-9)
+
+
+def test_within_sigma_indices_have_no_interval() -> None:
+    """Cp and Cpk use a within sigma (MRbar/d2, Rbar/d2 or sbar/c4). The chi-square and
+    Bissell intervals assume the sample standard deviation with n - 1 degrees of freedom, so
+    they are not offered for these indices (the point estimate is still reported)."""
+    x = np.random.default_rng(11).normal(10.0, 0.1, 125)
+    for sub in (1, 5):
+        rep = capability(x, lsl=9.7, usl=10.4, subgroup_size=sub)
+        assert rep.cp is not None and rep.cp_ci is None
+        assert rep.cpk_ci is None
+        assert rep.pp_ci is not None and rep.ppk_ci is not None and rep.cpm_ci is not None
+
+
+def test_within_sigma_chi_square_interval_undercovers() -> None:
+    """Why the within-sigma intervals were withdrawn. Seeded Monte Carlo (seed 7, 4000 samples
+    of n = 30 from N(0, 1), specs -3..4, true Cp 7/6): the chi-square interval at nominal 0.95
+    built on MRbar/d2 covers about 0.88 (binomial standard error 0.005); the same interval on
+    the sample standard deviation covers 0.95. The test asserts below 0.92 and within 0.015
+    of 0.95 respectively. The full 20000-run table is in docs/accuracy.md."""
+    rng = np.random.default_rng(7)
+    true_cp = 7.0 / 6.0
+    within = overall = 0
+    reps = 4000
+    for _ in range(reps):
+        y = rng.standard_normal(30)
+        a = cp_interval(cp(-3.0, 4.0, sigma_within(y)), 30)
+        b = cp_interval(cp(-3.0, 4.0, sigma_overall(y)), 30)
+        within += a.lower <= true_cp <= a.upper
+        overall += b.lower <= true_cp <= b.upper
+    assert within / reps < 0.92
+    assert overall / reps == pytest.approx(0.95, abs=0.015)

@@ -189,7 +189,9 @@ def cp_interval(estimate: float, n: int, alpha: float = 0.05) -> Interval:
             <= Cp_hat * sqrt(chi2_{1-alpha/2, n-1} / (n - 1))
 
     where ``chi2_{q, nu}`` is the lower-q quantile. Exact when sigma is the sample standard
-    deviation of ``n`` independent normal observations.
+    deviation of ``n`` independent normal observations, so it applies to Pp. Do not use it with
+    a within sigma (MRbar/d2, Rbar/d2, sbar/c4): those estimators do not have ``n - 1`` degrees
+    of freedom and the interval under-covers (docs/accuracy.md).
     """
     _check_alpha(alpha)
     if n < 2:
@@ -208,7 +210,8 @@ def cpk_interval(estimate: float, n: int, alpha: float = 0.05) -> Interval:
 
         Cpk_hat -/+ z_{1-alpha/2} * sqrt(1 / (9 n) + Cpk_hat**2 / (2 (n - 1)))
 
-    An approximation; coverage approaches ``1 - alpha`` as ``n`` grows.
+    An approximation; coverage approaches ``1 - alpha`` as ``n`` grows. It assumes the sample
+    standard deviation, so it applies to Ppk, not to a Cpk built on a within sigma.
     """
     _check_alpha(alpha)
     if n < 2:
@@ -344,7 +347,7 @@ class CapabilityReport:
     ppk: float
     cpm: float | None
     cp_ci: Interval | None
-    cpk_ci: Interval
+    cpk_ci: Interval | None
     pp_ci: Interval | None
     ppk_ci: Interval
     cpm_ci: Interval | None
@@ -363,11 +366,14 @@ def capability(
     """Compute Cp, Cpk, Pp, Ppk and Cpm with confidence intervals for one sample.
 
     Within sigma comes from :func:`sigma_within`, overall sigma from :func:`sigma_overall`.
-    Intervals: :func:`cp_interval` (exact for Pp; for Cp it treats the within sigma as if it had
-    ``n - 1`` degrees of freedom, an approximation), :func:`cpk_interval` (Bissell) and
-    :func:`cpm_interval` (Boyles). Cpm uses the overall sigma and is reported only with both
-    limits; its target defaults to the midpoint. A Shapiro-Wilk check is attached when
-    ``3 <= n <= 5000``.
+    Intervals are given only for indices built on the overall (sample standard deviation)
+    sigma: :func:`cp_interval` for Pp (exact under normality), :func:`cpk_interval` for Ppk
+    (Bissell) and :func:`cpm_interval` for Cpm (Boyles). ``cp_ci`` and ``cpk_ci`` are ``None``:
+    the within sigma (MRbar/d2, Rbar/d2, sbar/c4) does not have the chi-square distribution with
+    ``n - 1`` degrees of freedom those intervals assume, and a seeded Monte Carlo run showed
+    coverage of 0.87 to 0.92 at nominal 0.95 (docs/accuracy.md). Cpm uses the overall sigma and
+    is reported only with both limits; its target defaults to the midpoint. A Shapiro-Wilk
+    check is attached when ``3 <= n <= 5000``.
     """
     arr = _clean(data)
     _check_limits(lsl, usl)
@@ -403,8 +409,8 @@ def capability(
         pp=pp_v,
         ppk=ppk_v,
         cpm=cpm_v,
-        cp_ci=cp_interval(cp_v, n, alpha) if cp_v is not None and two_sided else None,
-        cpk_ci=cpk_interval(cpk_v, n, alpha),
+        cp_ci=None,
+        cpk_ci=None,
         pp_ci=cp_interval(pp_v, n, alpha) if pp_v is not None and two_sided else None,
         ppk_ci=cpk_interval(ppk_v, n, alpha),
         cpm_ci=cpm_ci,

@@ -323,3 +323,28 @@ def test_chart_on_constant_data_is_a_clean_error(tmp_path: Path, kind: str, valu
     assert result.exit_code == 2, result.output
     assert "no variation" in result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_capability_text_withholds_within_sigma_intervals() -> None:
+    result = runner.invoke(
+        app,
+        [
+            "capability",
+            str(EXAMPLES / "capability_normal.csv"),
+            "-c",
+            "diameter",
+            "--lsl",
+            "9.7",
+            "--usl",
+            "10.4",
+            "--subgroup-size",
+            "5",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    lines: dict[str, str] = {}
+    for ln in result.output.splitlines():
+        if ln.strip():
+            lines.setdefault(ln.split()[0], ln)
+    assert "not provided" in lines["Cp"] and "not provided" in lines["Cpk"]
+    assert "[" in lines["Pp"] and "[" in lines["Ppk"]

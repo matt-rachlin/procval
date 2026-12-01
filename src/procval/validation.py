@@ -17,7 +17,8 @@ Rules (``rule.type``):
 ``ppk_min``          Ppk (overall sigma) is at least ``min``; with ``lower_bound: true`` its
                      lower confidence bound (Bissell, at ``confidence``) must be
 ``cpk_min``          Cpk (within sigma, ``subgroup_size`` consecutive values per subgroup)
-                     is at least ``min``; ``lower_bound`` as for ``ppk_min``
+                     is at least ``min``; no lower bound is offered (see
+                     :func:`procval.capability.capability`)
 ``tolerance``        the normal tolerance interval ``xbar +- k s`` (one-sided when only one
                      limit is given) at ``coverage`` and ``confidence`` lies inside the limits
 ``attribute``        ``failures`` out of ``n`` is at most ``max_failures``, and ``n`` is at
@@ -188,6 +189,12 @@ def _limits(rule: Mapping[str, Any], where: str) -> tuple[float | None, float | 
 def _check_rule(rule: Mapping[str, Any], where: str) -> None:
     """Check a rule's keys and value types; raise ``ValueError`` with a clean message."""
     kind = rule["type"]
+    if kind == "cpk_min" and ("lower_bound" in rule or "confidence" in rule):
+        raise _fail(
+            where,
+            "lower_bound and confidence are for ppk_min only: no verified interval exists here "
+            "for a Cpk built on a within sigma; use ppk_min with lower_bound: true",
+        )
     unknown = sorted(str(k) for k in rule if k not in _RULE_KEYS[kind])
     if unknown:
         allowed = ", ".join(sorted(_RULE_KEYS[kind] - {"type"})) or "none"

@@ -132,7 +132,7 @@ def _capability_text(rep: CapabilityReport, name: str) -> str:
         f"mean {rep.mean:.6g}  sigma within {rep.sigma_within:.6g}  "
         f"sigma overall {rep.sigma_overall:.6g}",
         "",
-        f"{'index':<6}{'value':>9}  {round(rep.cpk_ci.confidence * 100)}% interval",
+        f"{'index':<6}{'value':>9}  {round(rep.ppk_ci.confidence * 100)}% interval",
     ]
     for label, value, ci in (
         ("Cp", rep.cp, rep.cp_ci),
@@ -141,7 +141,9 @@ def _capability_text(rep: CapabilityReport, name: str) -> str:
         ("Ppk", rep.ppk, rep.ppk_ci),
         ("Cpm", rep.cpm, rep.cpm_ci),
     ):
-        lines.append(f"{label:<6}{_fmt(value):>9}  {_fmt_ci(ci)}")
+        within = label in ("Cp", "Cpk") and value is not None
+        shown = "not provided (within sigma)" if within else _fmt_ci(ci)
+        lines.append(f"{label:<6}{_fmt(value):>9}  {shown}".rstrip())
     if rep.normality is not None:
         verdict = "not rejected" if rep.normality.normal else "REJECTED"
         lines.append("")
@@ -149,7 +151,11 @@ def _capability_text(rep: CapabilityReport, name: str) -> str:
             f"normality ({rep.normality.method}): W = {rep.normality.statistic:.4f}, "
             f"p = {rep.normality.p_value:.4g}, {verdict} at alpha {rep.normality.alpha}"
         )
-    lines.append("Intervals: Cp, Pp chi-square; Cpk, Ppk Bissell (1990); Cpm Boyles (1991).")
+    lines.append("Intervals: Pp chi-square (exact); Ppk Bissell (1990); Cpm Boyles (1991).")
+    lines.append(
+        "Cp and Cpk use the within sigma; no interval is given because the chi-square degrees "
+        "of freedom the intervals assume do not apply to it."
+    )
     return "\n".join(lines)
 
 
@@ -169,7 +175,10 @@ def capability_command(
     alpha: Annotated[float, typer.Option(help="1 - confidence for the intervals.")] = 0.05,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
 ) -> None:
-    """Capability and performance indices (Cp, Cpk, Pp, Ppk, Cpm) with intervals."""
+    """Capability and performance indices (Cp, Cpk, Pp, Ppk, Cpm).
+
+    Confidence intervals are given for Pp, Ppk and Cpm (overall sigma) only.
+    """
     try:
         data = floats(column(read_columns(path), column_name), column_name)
         method = None if sigma_method is None else _SIGMA[sigma_method]
