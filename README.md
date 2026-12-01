@@ -46,8 +46,8 @@ Cp and Cpk use the within sigma; no interval is given because the chi-square deg
 
 The data were drawn from N(10.0, 0.1), so the true Cp (= Pp) is 1.1667 and Cpk (= Ppk) 1.0
 (`examples/truth.json`); the 95 % intervals for Pp and Ppk contain them. Cp and Cpk get no
-interval: applied to a within sigma (here Rbar/d2) the chi-square and Bissell intervals cover
-only 0.87 to 0.92 at nominal 0.95 in a seeded Monte Carlo run
+interval: applied to a within sigma (MRbar/d2 or Rbar/d2) the chi-square and Bissell intervals
+cover only 0.87 to 0.92 at nominal 0.95 in a seeded Monte Carlo run
 ([docs/accuracy.md](docs/accuracy.md#interval-coverage)).
 
 ### Control chart
@@ -240,7 +240,7 @@ Every command takes `--json` (except `report`, which writes Markdown).
 
 | Command | What it does |
 |---|---|
-| `procval capability FILE -c COL --lsl --usl [--subgroup-size]` | Cp, Cpk, Pp, Ppk, Cpm with intervals and a normality check |
+| `procval capability FILE -c COL --lsl --usl [--subgroup-size]` | Cp, Cpk, Pp, Ppk, Cpm; intervals for Pp, Ppk and Cpm; a normality check |
 | `procval chart FILE -t {xbar-r,xbar-s,imr,p,np,c,u} -c COL [--baseline] [--rules]` | Control limits, points beyond them, Western Electric and Nelson rules |
 | `procval grr FILE -c COL [--part-column] [--operator-column] [--tolerance] [--method] [--interaction]` | Gauge R&R from long-format rows (part, operator, value) |
 | `procval plan attribute --aql --rql [--alpha] [--beta] [--lot-size]` | Smallest single sampling plan and its OC curve |
