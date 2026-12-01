@@ -33,6 +33,11 @@ dev = [
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+# Match the lock on every machine: a release is not resolved until it has
+# been on PyPI for seven days. uv.lock records it as exclude-newer-span.
+exclude-newer = "7 days"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/procval"]
 
