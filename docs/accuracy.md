@@ -224,5 +224,12 @@ approximation is within 1 % of the exact factor in these cases and closer as n g
 ## Whole suite
 
 ```bash
-uv run ruff check && uv run mypy && uv run pytest
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest -q
+```
+
+```text
+All checks passed!
+25 files already formatted
+Success: no issues found in 20 source files
+130 passed in 27.26s
 ```
