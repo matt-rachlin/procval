@@ -52,13 +52,14 @@ def test_indices_closed_form() -> None:
 
     Cp = 0.7 / 0.6 = 1.1667; Cpu = 0.4 / 0.3 = 1.3333; Cpl = 0.3 / 0.3 = 1.0; Cpk = 1.0.
     Cpm with T = 10.05 (midpoint): 0.7 / (6 sqrt(0.01 + 0.0025)) = 0.7 / (6 * 0.111803) = 1.04350.
+    With mu = T = 10.05 the deviation term is zero and Cpm = Cp = 1.1667.
     """
     assert cp(9.7, 10.4, 0.1) == pytest.approx(7.0 / 6.0)
     assert cpk(10.0, 0.1, 9.7, 10.4) == pytest.approx(1.0)
     assert cpk(10.0, 0.1, usl=10.4) == pytest.approx(4.0 / 3.0)
     assert cpk(10.0, 0.1, lsl=9.7) == pytest.approx(1.0)
     assert cpm(9.7, 10.4, 10.0, 0.1) == pytest.approx(0.7 / (6.0 * math.sqrt(0.0125)))
-    assert cpm(9.7, 10.4, 10.0, 0.1, target=10.0) == pytest.approx(7.0 / 6.0)
+    assert cpm(9.7, 10.4, 10.05, 0.1, target=10.05) == pytest.approx(7.0 / 6.0)
 
 
 def test_sigma_estimators_closed_form() -> None:
@@ -273,3 +274,15 @@ def test_within_sigma_chi_square_interval_undercovers() -> None:
         overall += b.lower <= true_cp <= b.upper
     assert within / reps < 0.92
     assert overall / reps == pytest.approx(0.95, abs=0.015)
+
+
+def test_cpm_refuses_a_target_off_the_midpoint() -> None:
+    """Review case: specs [0, 10], mean 9, sigma 1, target 9. The (USL - LSL) / (6 tau) form
+    gives 10 / 6 = 1.667 although only 1 unit separates the target from the USL. The form for
+    an asymmetric target could not be verified from a fetchable source (the NIST/SEMATECH
+    e-Handbook, section 6.1.6, gives only the symmetric form), so procval refuses it."""
+    with pytest.raises(ValueError, match="midpoint"):
+        cpm(0.0, 10.0, 9.0, 1.0, target=9.0)
+    with pytest.raises(ValueError, match="midpoint"):
+        capability([8.0, 9.0, 10.0, 9.5], lsl=0.0, usl=10.0, target=9.0)
+    assert cpm(0.0, 10.0, 5.0, 1.0, target=5.0) == pytest.approx(10.0 / 6.0)

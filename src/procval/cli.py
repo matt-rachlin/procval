@@ -165,7 +165,9 @@ def capability_command(
     column_name: Annotated[str, typer.Option("--column", "-c", help="Column to analyse.")],
     lsl: Annotated[float | None, typer.Option(help="Lower specification limit.")] = None,
     usl: Annotated[float | None, typer.Option(help="Upper specification limit.")] = None,
-    target: Annotated[float | None, typer.Option(help="Target for Cpm (default midpoint).")] = None,
+    target: Annotated[
+        float | None, typer.Option(help="Target for Cpm; only the midpoint is accepted.")
+    ] = None,
     subgroup_size: Annotated[
         int, typer.Option(help="Consecutive rows per subgroup for within sigma.")
     ] = 1,

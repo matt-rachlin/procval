@@ -169,14 +169,29 @@ def cpk(mean: float, sigma: float, lsl: float | None = None, usl: float | None =
 def cpm(lsl: float, usl: float, mean: float, sigma: float, target: float | None = None) -> float:
     """Taguchi capability ``Cpm = (USL - LSL) / (6 sqrt(sigma**2 + (mu - T)**2))``.
 
-    The target defaults to the midpoint of the limits. Source: Chan, Cheng and Spiring (1988),
-    "A New Measure of Process Capability: Cpm", *Journal of Quality Technology* 20(3), 162-175;
-    Montgomery, ISQC, Chapter 8.
+    The target must be the midpoint of the limits (the default). This form overstates
+    capability when the target is off the midpoint, and procval has not verified the form for
+    an asymmetric target against a fetchable source, so another target raises ``ValueError``.
+    Sources: Chan, Cheng and Spiring (1988), "A New Measure of Process Capability: Cpm",
+    *Journal of Quality Technology* 20(3), 162-175; NIST/SEMATECH e-Handbook of Statistical
+    Methods, section 6.1.6, https://www.itl.nist.gov/div898/handbook/pmc/section1/pmc16.htm
     """
     _check_limits(lsl, usl)
     _check_sigma(sigma)
-    t = (lsl + usl) / 2.0 if target is None else target
+    t = _cpm_target(lsl, usl, target)
     return (usl - lsl) / (6.0 * math.sqrt(sigma**2 + (mean - t) ** 2))
+
+
+def _cpm_target(lsl: float, usl: float, target: float | None) -> float:
+    mid = (lsl + usl) / 2.0
+    if target is None:
+        return mid
+    if not math.isclose(target, mid, rel_tol=1e-12, abs_tol=1e-12 * (usl - lsl)):
+        raise ValueError(
+            f"Cpm needs the target at the midpoint of the limits ({mid:g}), got {target:g}; "
+            "the form for an asymmetric target is not implemented"
+        )
+    return mid
 
 
 def cp_interval(estimate: float, n: int, alpha: float = 0.05) -> Interval:
@@ -392,7 +407,7 @@ def capability(
     cpm_ci: Interval | None = None
     tgt = target
     if lsl is not None and usl is not None:
-        tgt = (lsl + usl) / 2.0 if target is None else target
+        tgt = _cpm_target(lsl, usl, target)
         cpm_v = cpm(lsl, usl, mean, s_overall, tgt)
         cpm_ci = cpm_interval(cpm_v, n, mean, s_overall, tgt, alpha)
     norm_result = normality(arr, alpha) if 3 <= n <= 5000 else None
