@@ -39,6 +39,8 @@ def test_examples_are_reproducible(tmp_path: Path) -> None:
         "xbar_shift.csv",
         "individuals_drift.csv",
         "p_lots.csv",
+        "gauge_study.csv",
+        "seal_strength.csv",
         "truth.json",
     ):
         assert (tmp_path / name).read_bytes() == (EXAMPLES / name).read_bytes(), name
@@ -192,3 +194,80 @@ def test_version() -> None:
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
     assert result.output.startswith("procval ")
+
+
+def test_grr_cli_on_gauge_example() -> None:
+    """The gauge example (truth.json: part sd 0.08, operator 0.012, interaction 0.006,
+    repeatability 0.01 mm; tolerance 0.4) has true %SV(GRR) 20.47 and ndc value 6.76.
+    One study of 90 readings estimates them with large error, chiefly from the operator
+    component's 2 degrees of freedom; the run of 2026-12-01 gives %SV 23.46 (ANOVA) and 23.57
+    (average and range). The test asserts within 8 points of the truth and that both methods
+    agree within 2 points with each other, and that ndc is 5 (observed, seed 20261201)."""
+    truth = json.loads((EXAMPLES / "truth.json").read_text())["gauge_study.csv"]
+    result = runner.invoke(
+        app,
+        [
+            "grr",
+            str(EXAMPLES / "gauge_study.csv"),
+            "-c",
+            "thickness",
+            "--tolerance",
+            "0.4",
+            "--method",
+            "both",
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    anova, avr = json.loads(result.output)["studies"]
+    sv = [
+        next(r for r in s["components"] if r["source"] == "Total gauge R&R")["pct_study_variation"]
+        for s in (anova, avr)
+    ]
+    assert sv[0] == pytest.approx(truth["true_pct_study_variation_grr"], abs=8.0)
+    assert sv[0] == pytest.approx(sv[1], abs=2.0)
+    assert anova["ndc"] == 5
+    assert anova["method"] == "anova" and avr["method"] == "average-and-range"
+    text = runner.invoke(app, ["grr", str(EXAMPLES / "gauge_study.csv"), "-c", "thickness"])
+    assert text.exit_code == 0 and "alpha to remove 0.25" in text.output
+
+
+def test_plan_cli() -> None:
+    """Success run (closed form): ceil(ln 0.05 / ln 0.95) = 59. Attribute plan n = 132,
+    c = 3 for AQL 1 %, RQL 5 % is checked by brute force in tests/test_sampling.py."""
+    rel = runner.invoke(
+        app, ["plan", "reliability", "--confidence", "0.95", "--reliability", "0.95", "--json"]
+    )
+    assert rel.exit_code == 0, rel.output
+    assert json.loads(rel.output)["n"] == 59
+    att = runner.invoke(app, ["plan", "attribute", "--aql", "0.01", "--rql", "0.05", "--json"])
+    assert att.exit_code == 0, att.output
+    assert (json.loads(att.output)["n"], json.loads(att.output)["c"]) == (132, 3)
+    tol = runner.invoke(
+        app,
+        ["plan", "tolerance", "--coverage", "0.99", "--confidence", "0.95", "--k-max", "3.5"],
+    )
+    assert tol.exit_code == 0 and "n = " in tol.output
+    bad = runner.invoke(app, ["plan", "attribute", "--aql", "0.05", "--rql", "0.01"])
+    assert bad.exit_code == 2
+
+
+def test_report_cli(tmp_path: Path) -> None:
+    """The sealing example passes (exit 0) and its report is byte-identical across runs; a
+    copy with a tighter PQ rule fails (exit 1) and still writes the report."""
+    yaml_path = EXAMPLES / "sealing_validation.yaml"
+    one = runner.invoke(app, ["report", str(yaml_path)])
+    two = runner.invoke(app, ["report", str(yaml_path)])
+    assert one.exit_code == 0, one.output
+    assert one.output == two.output
+    assert "Overall: **PASS**" in one.output
+    proto = runner.invoke(app, ["report", str(yaml_path), "--protocol"])
+    assert proto.exit_code == 0 and proto.output.startswith("# Protocol:")
+    (tmp_path / "seal_strength.csv").write_bytes((EXAMPLES / "seal_strength.csv").read_bytes())
+    strict = tmp_path / "strict.yaml"
+    strict.write_text(yaml_path.read_text().replace("min: 1.33", "min: 2.5"), encoding="utf-8")
+    out = tmp_path / "report.md"
+    failed = runner.invoke(app, ["report", str(strict), "-o", str(out)])
+    assert failed.exit_code == 1
+    assert "(FAIL)" in failed.output
+    assert "Overall: **FAIL**" in out.read_text()

@@ -1,4 +1,4 @@
-"""Command line interface: ``procval capability`` and ``procval chart`` over CSV input.
+"""Command line interface: ``capability``, ``chart``, ``grr``, ``plan`` and ``report``.
 
 Output is plain text by default and JSON with ``--json``. Point indices are 0-based, counted
 over data rows (or subgroups) in file order. Not regulatory advice.
@@ -34,6 +34,16 @@ from procval.control import (
     xbar_s_chart,
 )
 from procval.control.rules import Rule
+from procval.msa import GaugeRR, grr_anova, grr_array, grr_average_range
+from procval.sampling import (
+    demonstrated_reliability,
+    oc_binomial,
+    oc_hypergeometric,
+    reliability_sample_size,
+    single_sampling_plan,
+    tolerance_sample_size,
+)
+from procval.validation import evaluate, load, render_protocol, render_report
 
 app = typer.Typer(
     add_completion=False,
@@ -320,3 +330,291 @@ def _json_default(obj: object) -> object:
     if isinstance(obj, float) and not math.isfinite(obj):
         return None
     raise TypeError(f"cannot serialise {type(obj).__name__}")
+
+
+class GrrMethod(StrEnum):
+    """Gauge R&R estimators offered on the command line."""
+
+    anova = "anova"
+    average_range = "average-range"
+    both = "both"
+
+
+class InteractionOption(StrEnum):
+    """How the ANOVA method treats the part-by-operator interaction."""
+
+    auto = "auto"
+    include = "include"
+    exclude = "exclude"
+
+
+def _grr_record(res: GaugeRR) -> dict[str, Any]:
+    comps = res.components()
+    pct_tol = res.pct_tolerance()
+    rows = [
+        {
+            "source": name,
+            "variance": var,
+            "sd": math.sqrt(var),
+            "study_variation": res.study_multiplier * math.sqrt(var),
+            "pct_contribution": res.pct_contribution()[name],
+            "pct_study_variation": res.pct_study_variation()[name],
+            "pct_tolerance": None if pct_tol is None else pct_tol[name],
+        }
+        for name, var in comps.items()
+    ]
+    return {
+        "method": res.method,
+        "parts": res.n_parts,
+        "operators": res.n_operators,
+        "trials": res.n_trials,
+        "interaction_included": res.interaction_included,
+        "components": rows,
+        "ndc": res.ndc,
+        "ndc_value": None if math.isinf(res.ndc_value) else res.ndc_value,
+        "anova": [_finite(asdict(row)) for row in res.anova],
+        "raw_variances": res.raw,
+        "notes": list(res.notes),
+    }
+
+
+def _finite(record: dict[str, Any]) -> dict[str, Any]:
+    """Replace NaN and infinite floats (not valid JSON) with None."""
+    return {
+        k: None if isinstance(v, float) and not math.isfinite(v) else v for k, v in record.items()
+    }
+
+
+def _grr_text(res: GaugeRR) -> str:
+    title = "ANOVA" if res.method == "anova" else "average and range"
+    lines = [
+        f"Gauge R&R by {title}: {res.n_parts} parts x {res.n_operators} operators x "
+        f"{res.n_trials} trials",
+    ]
+    if res.anova:
+        lines += ["", f"{'source':<17}{'df':>4}{'SS':>13}{'MS':>13}{'F':>10}{'p':>9}"]
+        for row in res.anova:
+            ms = "" if math.isnan(row.ms) else f"{row.ms:.6g}"
+            f = "" if row.f is None else f"{row.f:.4g}"
+            if row.p_value is None:
+                pv = ""
+            else:
+                pv = "<0.0001" if row.p_value < 1e-4 else f"{row.p_value:.4f}"
+            line = f"{row.source:<17}{row.df:>4}{row.ss:>13.6g}{ms:>13}{f:>10}{pv:>9}"
+            lines.append(line.rstrip())
+    pct_tol = res.pct_tolerance()
+    head = f"{'source':<17}{'variance':>12}{'sd':>11}{'%contrib':>10}{'%study var':>12}"
+    lines += ["", head + ("" if pct_tol is None else f"{'%tolerance':>12}")]
+    contrib, sv = res.pct_contribution(), res.pct_study_variation()
+    for name, var in res.components().items():
+        line = (
+            f"{name:<17}{var:>12.4g}{math.sqrt(var):>11.4g}{contrib[name]:>10.2f}{sv[name]:>12.2f}"
+        )
+        if pct_tol is not None:
+            line += f"{pct_tol[name]:>12.2f}"
+        lines.append(line)
+    ndc = "undefined (GRR is zero)" if res.ndc is None else f"{res.ndc} ({res.ndc_value:.3f})"
+    lines += ["", f"number of distinct categories: {ndc}"]
+    lines += [f"note: {n}" for n in res.notes]
+    return "\n".join(lines)
+
+
+@app.command("grr")
+def grr_command(
+    path: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="CSV file.")],
+    value_column: Annotated[str, typer.Option("--column", "-c", help="Measurement column.")],
+    part_column: Annotated[str, typer.Option(help="Part identifier column.")] = "part",
+    operator_column: Annotated[str, typer.Option(help="Operator identifier column.")] = "operator",
+    tolerance: Annotated[float | None, typer.Option(help="USL - LSL, for %tolerance.")] = None,
+    lsl: Annotated[float | None, typer.Option(help="Lower spec (with --usl).")] = None,
+    usl: Annotated[float | None, typer.Option(help="Upper spec (with --lsl).")] = None,
+    method: Annotated[GrrMethod, typer.Option(help="Estimator.")] = GrrMethod.anova,
+    interaction: Annotated[
+        InteractionOption,
+        typer.Option(help="ANOVA interaction: auto pools it when p > --alpha-to-remove."),
+    ] = InteractionOption.auto,
+    alpha_to_remove: Annotated[float, typer.Option(help="Pooling level for auto.")] = 0.25,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Gauge R&R (crossed study) by ANOVA and/or average and range, from long-format CSV."""
+    try:
+        if tolerance is None and lsl is not None and usl is not None:
+            tolerance = usl - lsl
+        cols = read_columns(path)
+        y, _, _ = grr_array(
+            column(cols, part_column),
+            column(cols, operator_column),
+            floats(column(cols, value_column), value_column),
+        )
+        results: list[GaugeRR] = []
+        if method in (GrrMethod.anova, GrrMethod.both):
+            results.append(grr_anova(y, tolerance, interaction.value, alpha_to_remove))
+        if method in (GrrMethod.average_range, GrrMethod.both):
+            results.append(grr_average_range(y, tolerance))
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    if as_json:
+        out = {
+            "procval_version": __version__,
+            "column": value_column,
+            "tolerance": tolerance,
+            "studies": [_grr_record(r) for r in results],
+        }
+        typer.echo(json.dumps(out, indent=2, allow_nan=False, default=_json_default))
+        return
+    header = f"procval {__version__} grr: column {value_column!r}"
+    header += "" if tolerance is None else f", tolerance {tolerance:g}"
+    typer.echo("\n\n".join([header, *(_grr_text(r) for r in results)]))
+
+
+plan_app = typer.Typer(
+    no_args_is_help=True,
+    help="Sample sizes: attribute plans, reliability demonstration, tolerance intervals.",
+)
+app.add_typer(plan_app, name="plan")
+
+
+@plan_app.command("attribute")
+def plan_attribute(
+    aql: Annotated[float, typer.Option(help="Acceptable quality level (fraction).")],
+    rql: Annotated[float, typer.Option(help="Rejectable quality level (fraction).")],
+    alpha: Annotated[float, typer.Option(help="Producer's risk at the AQL.")] = 0.05,
+    beta: Annotated[float, typer.Option(help="Consumer's risk at the RQL.")] = 0.10,
+    lot_size: Annotated[
+        int | None, typer.Option(help="Finite lot size (hypergeometric model).")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Smallest single sampling plan (n, c) meeting both risks, with its OC curve."""
+    try:
+        plan = single_sampling_plan(aql, rql, alpha, beta, lot_size)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    grid = sorted({0.0, aql, rql, *(round(rql * f, 6) for f in (0.25, 0.5, 1.5, 2.0))})
+    oc = []
+    for q in grid:
+        if lot_size is None:
+            pa = oc_binomial(plan.n, plan.c, q)
+        else:
+            pa = oc_hypergeometric(lot_size, plan.n, plan.c, round(q * lot_size))
+        oc.append({"p": q, "pa": pa})
+    if as_json:
+        out = {"procval_version": __version__, **asdict(plan), "oc": oc}
+        typer.echo(json.dumps(out, indent=2))
+        return
+    model = plan.model + ("" if lot_size is None else f", lot size {lot_size}")
+    lines = [
+        f"procval {__version__} plan attribute ({model})",
+        f"AQL {aql:g} (producer risk <= {alpha:g}), RQL {rql:g} (consumer risk <= {beta:g})",
+        "",
+        f"sample n = {plan.n}, accept if at most c = {plan.c} nonconforming",
+        f"achieved: Pa(AQL) = {plan.pa_aql:.4f} (producer risk {plan.producer_risk:.4f}), "
+        f"Pa(RQL) = {plan.pa_rql:.4f} (consumer risk {plan.consumer_risk:.4f})",
+        "",
+        f"{'p':>10}{'Pa':>10}",
+        *(f"{row['p']:>10.4g}{row['pa']:>10.4f}" for row in oc),
+    ]
+    typer.echo("\n".join(lines))
+
+
+@plan_app.command("reliability")
+def plan_reliability(
+    confidence: Annotated[float, typer.Option(help="Confidence, e.g. 0.95.")],
+    reliability: Annotated[float, typer.Option(help="Reliability to show, e.g. 0.99.")],
+    failures: Annotated[int, typer.Option(help="Failures allowed (0: success run).")] = 0,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Sample size that demonstrates a reliability at a confidence (success-run theorem)."""
+    try:
+        n = reliability_sample_size(confidence, reliability, failures)
+        shown = demonstrated_reliability(n, failures, confidence)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    if as_json:
+        out = {
+            "procval_version": __version__,
+            "confidence": confidence,
+            "reliability": reliability,
+            "failures": failures,
+            "n": n,
+            "demonstrated_reliability": shown,
+        }
+        typer.echo(json.dumps(out, indent=2))
+        return
+    typer.echo(
+        f"procval {__version__} plan reliability\n"
+        f"test n = {n} units with at most {failures} failure(s) to show reliability "
+        f">= {reliability:g} at {confidence:g} confidence\n"
+        f"(with exactly {failures} failure(s) in {n}, the exact lower bound is {shown:.5f})"
+    )
+
+
+class SidedOption(StrEnum):
+    """One- or two-sided tolerance interval."""
+
+    one = "one"
+    two = "two"
+
+
+@plan_app.command("tolerance")
+def plan_tolerance(
+    coverage: Annotated[float, typer.Option(help="Population fraction to cover, e.g. 0.99.")],
+    confidence: Annotated[float, typer.Option(help="Confidence, e.g. 0.95.")],
+    k_max: Annotated[
+        float, typer.Option(help="Largest allowed k: (spec - expected mean) / expected sd.")
+    ],
+    sided: Annotated[SidedOption, typer.Option(help="Interval type.")] = SidedOption.two,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Smallest n whose normal tolerance factor k is at most --k-max."""
+    try:
+        n, k = tolerance_sample_size(coverage, confidence, k_max, sided.value)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    if as_json:
+        out = {
+            "procval_version": __version__,
+            "coverage": coverage,
+            "confidence": confidence,
+            "k_max": k_max,
+            "sided": sided.value,
+            "n": n,
+            "k": k,
+        }
+        typer.echo(json.dumps(out, indent=2))
+        return
+    typer.echo(
+        f"procval {__version__} plan tolerance ({sided.value}-sided normal)\n"
+        f"n = {n} gives k = {k:.4f} <= {k_max:g} for {coverage:g} coverage at "
+        f"{confidence:g} confidence"
+    )
+
+
+@app.command("report")
+def report_command(
+    path: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="Validation YAML.")],
+    protocol: Annotated[
+        bool, typer.Option("--protocol", help="Write the protocol (criteria, no results).")
+    ] = False,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Write Markdown here.")
+    ] = None,
+) -> None:
+    """IQ/OQ/PQ protocol or report as Markdown. Exit 1 when any item fails."""
+    try:
+        plan = load(path)
+        if protocol:
+            text, failed = render_protocol(plan), False
+        else:
+            results = evaluate(plan)
+            text, failed = render_report(plan, results), not all(r.passed for r in results)
+    except (ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    if output is None:
+        typer.echo(text, nl=False)
+    else:
+        output.write_text(text, encoding="utf-8")
+        verdict = "" if protocol else (" (FAIL)" if failed else " (PASS)")
+        typer.echo(f"wrote {output}{verdict}")
+    if failed:
+        raise typer.Exit(code=1)

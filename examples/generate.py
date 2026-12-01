@@ -118,6 +118,71 @@ def main(out: Path = HERE) -> None:
         "special_cause_index_0_based": 24,
     }
 
+    # 5. Gauge study: 10 parts x 3 operators x 3 trials of a fictional thickness gauge, from
+    #    the random-effects model with known variance components (mm**2).
+    comp = {
+        "part": 0.08**2,
+        "operator": 0.012**2,
+        "interaction": 0.006**2,
+        "repeatability": 0.01**2,
+    }
+    n_parts, n_ops, n_trials = 10, 3, 3
+    effects = (
+        2.0
+        + rng.normal(0.0, comp["part"] ** 0.5, (n_parts, 1, 1))
+        + rng.normal(0.0, comp["operator"] ** 0.5, (1, n_ops, 1))
+        + rng.normal(0.0, comp["interaction"] ** 0.5, (n_parts, n_ops, 1))
+        + rng.normal(0.0, comp["repeatability"] ** 0.5, (n_parts, n_ops, n_trials))
+    )
+    operators = ["A", "B", "C"]
+    rows = [
+        [f"P{i + 1:02d}", operators[j], t + 1, f"{effects[i, j, t]:.4f}"]
+        for t in range(n_trials)
+        for j in range(n_ops)
+        for i in range(n_parts)
+    ]
+    _write(
+        out,
+        "gauge_study.csv",
+        "Thickness, mm; crossed gauge study, 10 parts x 3 operators x 3 trials.",
+        ["part", "operator", "trial", "thickness"],
+        rows,
+    )
+    grr = comp["repeatability"] + comp["operator"] + comp["interaction"]
+    total = grr + comp["part"]
+    truth["gauge_study.csv"] = {
+        "model": "y = 2.0 + P_i + O_j + PO_ij + e_ijk, independent normal effects",
+        "variances_mm2": comp,
+        "tolerance_mm": 0.4,
+        "true_pct_study_variation_grr": 100 * (grr / total) ** 0.5,
+        "true_pct_tolerance_grr": 100 * 6 * grr**0.5 / 0.4,
+        "true_ndc_value": 2**0.5 * (comp["part"] / grr) ** 0.5,
+    }
+
+    # 6. Heat-seal validation (fictional pouch sealer): seal strength, N per 15 mm, 30 pouches
+    #    per run. OQ at low, nominal and high temperature; PQ three runs at nominal.
+    runs = {
+        "oq_low": (15.0, 1.2),
+        "oq_nominal": (19.0, 1.2),
+        "oq_high": (23.0, 1.2),
+        "pq_run1": (19.0, 1.3),
+        "pq_run2": (19.0, 1.3),
+        "pq_run3": (19.0, 1.3),
+    }
+    cols = {name: rng.normal(m, sd, 30) for name, (m, sd) in runs.items()}
+    _write(
+        out,
+        "seal_strength.csv",
+        "Seal strength, N/15 mm, 30 pouches per run (fictional sealer).",
+        ["pouch", *runs],
+        [[i + 1, *(f"{cols[name][i]:.2f}" for name in runs)] for i in range(30)],
+    )
+    truth["seal_strength.csv"] = {
+        "distribution": "normal per run, 30 values each",
+        "runs_mean_sd": {name: list(v) for name, v in runs.items()},
+        "spec_n_per_15mm": [10.0, 30.0],
+    }
+
     (out / "truth.json").write_text(json.dumps(truth, indent=2) + "\n", encoding="utf-8")
 
 
