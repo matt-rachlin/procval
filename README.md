@@ -9,7 +9,7 @@ from. Not regulatory advice.
 
 ```bash
 uv sync
-uv run procval capability examples/capability_normal.csv --column diameter --lsl 9.7 --usl 10.4
+uv run procval capability examples/capability_normal.csv --column diameter --lsl 9.7 --usl 10.4 --subgroup-size 5
 uv run procval chart examples/xbar_shift.csv --type xbar-r --column value --subgroup-column subgroup --baseline 20 --rules nelson
 ```
 

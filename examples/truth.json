@@ -1,0 +1,28 @@
+{
+  "seed": 20261201,
+  "generator": "numpy.random.default_rng (PCG64)",
+  "capability_normal.csv": {
+    "distribution": "normal(mean=10.0, sd=0.1), iid",
+    "lsl": 9.7,
+    "usl": 10.4,
+    "true_cp": 1.1666666666666683,
+    "true_cpk": 1.0000000000000022,
+    "true_cpm_midpoint_target": 1.0434983894999004
+  },
+  "xbar_shift.csv": {
+    "distribution": "normal(sd=2); mean 50 for subgroups 1-20, 53 for 21-30",
+    "subgroup_size": 5,
+    "shift_starts_at_index_0_based": 20,
+    "true_sigma": 2.0
+  },
+  "individuals_drift.csv": {
+    "distribution": "normal(sd=1); mean 100, then +0.4 per point",
+    "drift_starts_at_index_0_based": 25,
+    "true_sigma": 1.0
+  },
+  "p_lots.csv": {
+    "distribution": "binomial(n_i, p); p = 0.03 except lot index 24 (0-based) p = 0.12",
+    "true_p": 0.03,
+    "special_cause_index_0_based": 24
+  }
+}
