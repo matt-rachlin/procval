@@ -420,3 +420,9 @@ def test_grr_constant_data_and_one_operator(tmp_path: Path) -> None:
     ok = runner.invoke(app, ["grr", str(one), "-c", "y", "--method", "average-range"])
     assert ok.exit_code == 0, ok.output
     assert "3 parts x 1 operator x 2 trials" in ok.output
+
+
+def test_version_is_a_plain_flag_in_help() -> None:
+    result = runner.invoke(app, ["--help"])
+    assert "<bool>" not in result.output
+    assert re.search(r"--version\s+Print the version\.", result.output)

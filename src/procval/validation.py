@@ -463,7 +463,13 @@ def _settings_text(settings: Mapping[str, Any]) -> str:
 
 def _header(plan: Plan, kind: str) -> list[str]:
     m = plan.meta
-    lines = [f"# {kind}: {_cell(m['title'])}", ""]
+    lines = [
+        f"# {kind}: {_cell(m['title'])}",
+        "",
+        "> Not regulatory advice. A calculation record produced by software; it does not replace "
+        "review and approval under the user's quality system.",
+        "",
+    ]
     rows = [("Protocol", m["id"])]
     for key in ("revision", "date", "process", "equipment"):
         if key in m:

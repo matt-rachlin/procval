@@ -44,3 +44,9 @@ def test_ci_pins_actions_and_enforces_coverage() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in readme
     assert "@v4" not in readme and "@v5" not in readme
+
+
+def test_no_empty_extras() -> None:
+    """The plot extra installed matplotlib for code that does not exist; it is gone."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert "plot" not in project["project"].get("optional-dependencies", {})

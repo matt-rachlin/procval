@@ -57,6 +57,7 @@ _EXIT_HELP = (
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
+    rich_markup_mode=None,
     help="Statistics for manufacturing process validation. Not regulatory advice.",
     epilog=_EXIT_HELP,
 )
@@ -530,6 +531,7 @@ def grr_command(
 
 plan_app = typer.Typer(
     no_args_is_help=True,
+    rich_markup_mode=None,
     help="Sample sizes: attribute plans, reliability demonstration, tolerance intervals.",
 )
 app.add_typer(plan_app, name="plan")

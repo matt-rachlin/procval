@@ -182,7 +182,7 @@ hashes are of the files as committed with LF line endings; a checkout that rewri
 endings will hash differently. `procval report --protocol` writes the protocol (criteria, no
 results) from the same file, and `procval report` exits 1 when any item fails.
 
-No chart image is included: procval does not draw charts yet (the `plot` extra is reserved).
+No chart image is included: procval does not draw charts.
 
 ## Install
 

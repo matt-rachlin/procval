@@ -224,3 +224,10 @@ def test_cpk_min_lower_bound_is_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="ppk_min only"):
         load(_write(tmp_path, text))
+
+
+def test_header_carries_the_disclaimer(tmp_path: Path) -> None:
+    plan = load(_write(tmp_path))
+    for text in (render_protocol(plan), render_report(plan, evaluate(plan))):
+        head = "\n".join(text.splitlines()[:4])
+        assert "Not regulatory advice" in head

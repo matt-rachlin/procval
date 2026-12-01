@@ -13,9 +13,6 @@ dependencies = [
     "typer>=0.12",
 ]
 
-[project.optional-dependencies]
-plot = ["matplotlib>=3.9"]
-
 [project.scripts]
 procval = "procval.cli:app"
 
