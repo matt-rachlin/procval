@@ -371,3 +371,21 @@ def test_dispersion_charts_get_test_1_only_by_default(tmp_path: Path) -> None:
     assert len(json.loads(full.output)["charts"][1]["rules"]) == 12
     text = runner.invoke(app, base[:-1])
     assert "MR chart" in text.output and "test 1 only" in text.output, text.output
+
+
+def test_csv_with_byte_order_mark_reads(tmp_path: Path) -> None:
+    """Spreadsheet exports often start with a UTF-8 byte order mark; the first column name
+    must not carry it."""
+    data = tmp_path / "bom.csv"
+    data.write_bytes("﻿x\n1\n2\n3\n4\n".encode())
+    result = runner.invoke(app, ["capability", str(data), "-c", "x", "--usl", "9"])
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize("sep", [";", "\t", "|"])
+def test_non_comma_delimiter_is_a_clear_error(tmp_path: Path, sep: str) -> None:
+    data = tmp_path / "semi.csv"
+    data.write_text(f"x{sep}y\n1{sep}2\n3{sep}4\n", encoding="utf-8")
+    result = runner.invoke(app, ["capability", str(data), "-c", "x", "--usl", "9"])
+    assert result.exit_code == 2
+    assert "comma-separated only" in result.output
