@@ -121,8 +121,9 @@ docstring states.
 
 Pooling convention: with `interaction="auto"` (the default) the part-by-operator term is kept
 when its F test gives p <= 0.25 and pooled into repeatability otherwise. The value 0.25 is a
-convention, stated in `procval.msa.ALPHA_TO_REMOVE` and printed in every `procval grr` run;
-it is not derived here.
+convention the author chose, stated in `procval.msa.ALPHA_TO_REMOVE` and printed in every
+`procval grr` run. It is not derived here and no fetchable source for it has been checked, so
+none is cited; `--alpha-to-remove` and `--interaction` override it.
 
 ## Kappa: null standard error
 

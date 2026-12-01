@@ -65,9 +65,11 @@ ALPHA_TO_REMOVE = 0.25
 """Default significance level above which the part-by-operator interaction is pooled.
 
 With ``interaction="auto"`` the interaction term is kept when its F test gives
-``p <= 0.25`` and pooled into repeatability otherwise. The high level (rather than 0.05) is
-the usual convention for gauge studies: it keeps an interaction unless the data give little
-evidence for it, because pooling a real interaction biases the operator component.
+``p <= 0.25`` and pooled into repeatability otherwise. The value 0.25 is a convention the
+author chose; no fetchable source for it has been checked, so it is not cited. The reasoning
+(the author's opinion): a level well above 0.05 keeps an interaction unless the data give
+little evidence for it, because pooling a real interaction biases the operator component.
+Pass ``alpha_to_remove``, or ``interaction="include"`` or ``"exclude"``, to choose otherwise.
 """
 
 

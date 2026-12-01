@@ -16,7 +16,8 @@ Sources:
 
 - Western Electric Company, *Statistical Quality Control Handbook* (1956),
   the four tests for unnatural patterns. Also Montgomery, *Introduction to Statistical Quality
-  Control*, Chapter 5 (sensitizing rules for control charts).
+  Control*, 8th ed., chapter "Methods and Philosophy of Statistical Process Control"
+  (sensitizing rules for control charts).
 - Nelson, L. S. (1984), "The Shewhart Control Chart - Tests for Special Causes",
   *Journal of Quality Technology* 16(4), 237-239, tests 1 to 8.
 """

@@ -4,9 +4,10 @@ Nothing here is typed in from a table. Every constant comes from the distributio
 or of the sample standard deviation of ``n`` independent standard normal variables, evaluated by
 numerical integration (``d2``, ``d3``) or by the gamma function (``c4``). The derived factors
 (``A2``, ``D3``, ``D4``, ``A3``, ``B3``, ``B4`` and the rest) follow the definitions in
-Montgomery, *Introduction to Statistical Quality Control*, Appendix VI and Chapter 6, and in
-ASTM E2587 (Standard Practice for Use of Control Charts in Statistical Process Control),
-Section 7 and Table 1. The tests compare them with the published table values for n = 2 to 10.
+Montgomery, *Introduction to Statistical Quality Control*, 8th ed., appendix table "Factors
+for Constructing Variables Control Charts" and chapter "Control Charts for Variables", and in
+ASTM E2587 (Standard Practice for Use of Control Charts in Statistical Process Control). The
+tests compare them with the published table values for n = 2 to 10.
 """
 
 from __future__ import annotations
@@ -45,8 +46,9 @@ def c4(n: int) -> float:
 
         c4(n) = sqrt(2 / (n - 1)) * Gamma(n / 2) / Gamma((n - 1) / 2)
 
-    Source: Montgomery, *Introduction to Statistical Quality Control*, Section 6.3.1 and
-    Appendix VI; ASTM E2587. Evaluated with log-gamma for numerical stability.
+    Source: Montgomery, *Introduction to Statistical Quality Control*, 8th ed.,
+    chapter "Control Charts for Variables" and its appendix table "Factors for Constructing
+    Variables Control Charts"; ASTM E2587. Evaluated with log-gamma for numerical stability.
     """
     _check_n(n)
     log_ratio = special.gammaln(n / 2.0) - special.gammaln((n - 1) / 2.0)
@@ -58,7 +60,7 @@ def _range_survival_grid(n: int) -> tuple[npt.NDArray[np.float64], npt.NDArray[n
 
     ``F_W(w) = n * integral phi(x) * (Phi(x + w) - Phi(x))**(n - 1) dx`` over the real line
     (Hartley 1942, Biometrika 32, 334-348; David and Nagaraja, *Order Statistics*, 3rd ed.,
-    Section 2.2). Composite Simpson rule on ``x`` in [-10, 10] with step 0.005 and on ``w`` in
+    2003). Composite Simpson rule on ``x`` in [-10, 10] with step 0.005 and on ``w`` in
     [0, 14] with step 0.005; the neglected tails are below 1e-20.
     """
     x = np.linspace(-10.0, 10.0, 4001)
@@ -81,8 +83,8 @@ def d2(n: int) -> float:
 
         d2(n) = integral over x of [1 - Phi(x)**n - (1 - Phi(x))**n] dx
 
-    Source for its use: Montgomery, *Introduction to Statistical Quality Control*,
-    Section 6.2.1 and Appendix VI; ASTM E2587.
+    Source for its use: Montgomery, *Introduction to Statistical Quality Control*, 8th ed.,
+    chapter "Control Charts for Variables"; ASTM E2587.
     """
     _check_n(n)
 
@@ -105,7 +107,7 @@ def d3(n: int) -> float:
         d3(n)   = sqrt(E[W**2] - d2(n)**2)
 
     with ``F_W`` the CDF of the range (Hartley 1942). Source for its use: Montgomery,
-    *Introduction to Statistical Quality Control*, Section 6.2.1 and Appendix VI.
+    *Introduction to Statistical Quality Control*, 8th ed., chapter "Control Charts for Variables".
     """
     _check_n(n)
 
@@ -118,8 +120,8 @@ def d3(n: int) -> float:
 class ChartConstants:
     """Control chart factors for subgroups of size ``n``.
 
-    Definitions (Montgomery, *Introduction to Statistical Quality Control*, Appendix VI;
-    ASTM E2587)::
+    Definitions (Montgomery, *Introduction to Statistical Quality Control*, 8th ed.,
+    appendix table "Factors for Constructing Variables Control Charts"; ASTM E2587)::
 
         A  = 3 / sqrt(n)
         A2 = 3 / (d2 * sqrt(n))

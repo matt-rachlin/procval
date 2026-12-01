@@ -495,7 +495,9 @@ def grr_command(
         InteractionOption,
         typer.Option(help="ANOVA interaction: auto pools it when p > --alpha-to-remove."),
     ] = InteractionOption.auto,
-    alpha_to_remove: Annotated[float, typer.Option(help="Pooling level for auto.")] = 0.25,
+    alpha_to_remove: Annotated[
+        float, typer.Option(help="Pooling level for auto (0.25: a convention, not a cited rule).")
+    ] = 0.25,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
 ) -> None:
     """Gauge R&R (crossed study) by ANOVA and/or average and range, from long-format CSV."""

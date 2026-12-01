@@ -2,7 +2,8 @@
 
 Variables charts: Xbar-R, Xbar-S and individuals with moving range (I-MR). Attributes charts:
 p, np, c and u. Formulas follow Montgomery, *Introduction to Statistical Quality Control*
-(8th ed., Chapters 6 and 7) and ASTM E2587. Limits are three-sigma limits; a lower
+(8th ed., chapters "Control Charts for Variables" and "Control Charts for Attributes") and
+ASTM E2587. Limits are three-sigma limits; a lower
 limit that would fall below zero is set to zero where the statistic cannot be negative.
 
 ``baseline`` is the number of leading subgroups (or points) used to compute the limits; the
@@ -96,7 +97,7 @@ def xbar_r_chart(
 ) -> tuple[Chart, Chart]:
     """Xbar and R charts for subgroups of equal size ``n`` (rows are subgroups).
 
-    Formulas (Montgomery, ISQC, Section 6.2.1; ASTM E2587)::
+    Formulas (Montgomery, ISQC, 8th ed., chapter "Control Charts for Variables"; ASTM E2587)::
 
         Xbar chart: CL = Xbarbar, limits Xbarbar +/- A2 * Rbar, sigma_xbar = Rbar / (d2 sqrt(n))
         R chart:    CL = Rbar, LCL = D3 * Rbar, UCL = D4 * Rbar, sigma_R = d3 * Rbar / d2
@@ -137,7 +138,7 @@ def xbar_s_chart(
 ) -> tuple[Chart, Chart]:
     """Xbar and S charts for subgroups of equal size ``n`` (rows are subgroups).
 
-    Formulas (Montgomery, ISQC, Section 6.3.1; ASTM E2587)::
+    Formulas (Montgomery, ISQC, 8th ed., chapter "Control Charts for Variables"; ASTM E2587)::
 
         Xbar chart: CL = Xbarbar, limits Xbarbar +/- A3 * Sbar, sigma_xbar = Sbar / (c4 sqrt(n))
         S chart:    CL = Sbar, LCL = B3 * Sbar, UCL = B4 * Sbar,
@@ -179,7 +180,7 @@ def imr_chart(
 ) -> tuple[Chart, Chart]:
     """Individuals (I) and moving range (MR) charts with moving ranges of span 2.
 
-    Formulas (Montgomery, ISQC, Section 6.4; ASTM E2587)::
+    Formulas (Montgomery, ISQC, 8th ed., chapter "Control Charts for Variables"; ASTM E2587)::
 
         MR_i = |x_i - x_(i-1)|,  MRbar averaged over the baseline moving ranges
         I chart:  CL = xbar, limits xbar +/- 3 * MRbar / d2(2)   (3 / d2(2) = E2 = 2.660)
@@ -238,7 +239,7 @@ def p_chart(
 ) -> Chart:
     """Fraction nonconforming (p) chart; sample sizes may vary from point to point.
 
-    Formulas (Montgomery, ISQC, Sections 7.2.1 and 7.2.2)::
+    Formulas (Montgomery, ISQC, 8th ed., chapter "Control Charts for Attributes")::
 
         p_i = D_i / n_i,  pbar = sum(D_i) / sum(n_i) over the baseline
         limits_i = pbar +/- 3 * sqrt(pbar * (1 - pbar) / n_i), clipped to [0, 1]
@@ -265,7 +266,7 @@ def np_chart(
 ) -> Chart:
     """Number nonconforming (np) chart for a constant sample size ``n``.
 
-    Formulas (Montgomery, ISQC, Section 7.2.1)::
+    Formulas (Montgomery, ISQC, 8th ed., chapter "Control Charts for Attributes")::
 
         pbar = mean(D_i) / n over the baseline
         CL = n * pbar, limits n * pbar +/- 3 * sqrt(n * pbar * (1 - pbar)), LCL clipped at 0
@@ -291,7 +292,7 @@ def np_chart(
 def c_chart(counts: Sequence[float] | FloatArray, baseline: int | None = None) -> Chart:
     """Count of nonconformities (c) chart for a constant inspection unit.
 
-    Formulas (Montgomery, ISQC, Section 7.3.1)::
+    Formulas (Montgomery, ISQC, 8th ed., chapter "Control Charts for Attributes")::
 
         CL = cbar, limits cbar +/- 3 * sqrt(cbar), LCL clipped at 0
     """
@@ -319,7 +320,7 @@ def u_chart(
 ) -> Chart:
     """Nonconformities per unit (u) chart; the number of inspection units may vary.
 
-    Formulas (Montgomery, ISQC, Section 7.3.1 and Section 7.3.2)::
+    Formulas (Montgomery, ISQC, 8th ed., chapter "Control Charts for Attributes")::
 
         u_i = c_i / n_i,  ubar = sum(c_i) / sum(n_i) over the baseline
         limits_i = ubar +/- 3 * sqrt(ubar / n_i), LCL clipped at 0

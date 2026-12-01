@@ -93,7 +93,7 @@ def test_closed_forms_for_small_n() -> None:
     d2(2) = 2 / sqrt(pi) and d3(2) = sqrt(2 - 4 / pi). c4(2) = sqrt(2 / pi) since
     Gamma(1) / Gamma(1/2) = 1 / sqrt(pi).
     n = 3: E[range] = 3 / sqrt(pi) (Tippett 1925; also David and Nagaraja, Order Statistics,
-    Section 4.2, E[X_(3)] = 3 / (2 sqrt(pi)) for the normal maximum of three).
+    3rd ed., 2003: E[X_(3)] = 3 / (2 sqrt(pi)) for the normal maximum of three).
     """
     assert d2(2) == pytest.approx(2.0 / math.sqrt(math.pi), rel=1e-10)
     assert d3(2) == pytest.approx(math.sqrt(2.0 - 4.0 / math.pi), rel=1e-7)

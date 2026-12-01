@@ -4,7 +4,7 @@ Notation: ``LSL`` and ``USL`` are the specification limits (either may be absent
 one-sided specification), ``T`` the target, ``mu`` the process mean and ``sigma`` a process
 standard deviation. "Capability" indices (Cp, Cpk) use the within-subgroup sigma; "performance"
 indices (Pp, Ppk) use the overall sample standard deviation. This split follows AIAG,
-*Statistical Process Control* reference manual, 2nd ed. (2005), Chapter IV, and ISO 22514-2.
+*Statistical Process Control* reference manual, 2nd ed. (2005), and ISO 22514-2.
 
 Not regulatory advice: a capability number is only meaningful for a stable process whose
 distribution model fits the data.
@@ -89,7 +89,7 @@ def sigma_overall(data: Sequence[float] | FloatArray) -> float:
     """Overall (long-term) sigma: the sample standard deviation with divisor ``n - 1``.
 
     ``s = sqrt(sum((x_i - xbar)**2) / (n - 1))``. Used for Pp and Ppk (AIAG SPC manual,
-    2nd ed., Chapter IV). Not bias-corrected by ``c4``, matching common practice.
+    2nd ed.). Not bias-corrected by ``c4``, matching common practice.
     """
     return float(np.std(_clean(data), ddof=1))
 
@@ -101,8 +101,8 @@ def sigma_within(
 ) -> float:
     """Within-subgroup (short-term) sigma.
 
-    Formulas (Montgomery, *Introduction to Statistical Quality Control*, Chapter 6;
-    AIAG SPC manual, 2nd ed., Chapter IV)::
+    Formulas (Montgomery, *Introduction to Statistical Quality Control*, 8th ed.,
+    chapter "Control Charts for Variables"; AIAG SPC manual, 2nd ed.)::
 
         moving-range (subgroup_size 1): sigma = MRbar / d2(2),  MR_i = |x_i - x_(i-1)|
         range        (subgroup_size n): sigma = Rbar / d2(n)
@@ -141,8 +141,8 @@ def sigma_within(
 def cp(lsl: float, usl: float, sigma: float) -> float:
     """Potential capability ``Cp = (USL - LSL) / (6 sigma)``.
 
-    Source: Montgomery, ISQC, Chapter 8 (process capability ratios); ISO 22514-2. Pass the
-    overall sigma to get Pp.
+    Source: Montgomery, ISQC, 8th ed., chapter "Process and Measurement System Capability
+    Analysis"; ISO 22514-2. Pass the overall sigma to get Pp.
     """
     _check_limits(lsl, usl)
     _check_sigma(sigma)
@@ -153,8 +153,9 @@ def cpk(mean: float, sigma: float, lsl: float | None = None, usl: float | None =
     """Actual capability ``Cpk = min(Cpu, Cpl)``.
 
     ``Cpu = (USL - mu) / (3 sigma)``, ``Cpl = (mu - LSL) / (3 sigma)``; with a one-sided
-    specification Cpk is the one index that exists. Source: Montgomery, ISQC, Chapter 8
-    (one-sided ratios and Cpk); ISO 22514-2. Pass the overall sigma to get Ppk.
+    specification Cpk is the one index that exists. Source: Montgomery, ISQC, 8th ed.,
+    chapter "Process and Measurement System Capability Analysis"; ISO 22514-2. Pass the
+    overall sigma to get Ppk.
     """
     _check_limits(lsl, usl)
     _check_sigma(sigma)
@@ -197,8 +198,8 @@ def _cpm_target(lsl: float, usl: float, target: float | None) -> float:
 def cp_interval(estimate: float, n: int, alpha: float = 0.05) -> Interval:
     """Exact chi-square confidence interval for Cp (or Pp) from a sample of ``n``.
 
-    Formula (Montgomery, ISQC, Chapter 8, confidence intervals on process capability ratios;
-    Kane (1986), *Journal of Quality Technology* 18(1), 41-52)::
+    Formula (Montgomery, ISQC, 8th ed., chapter "Process and Measurement System Capability
+    Analysis"; Kane (1986), *Journal of Quality Technology* 18(1), 41-52)::
 
         Cp_hat * sqrt(chi2_{alpha/2, n-1} / (n - 1)) <= Cp
             <= Cp_hat * sqrt(chi2_{1-alpha/2, n-1} / (n - 1))
@@ -221,7 +222,7 @@ def cpk_interval(estimate: float, n: int, alpha: float = 0.05) -> Interval:
     """Bissell's normal-approximation confidence interval for Cpk (or Ppk).
 
     Formula (Bissell (1990), "How Reliable is Your Capability Index?", *Applied Statistics*
-    39(3), 331-340; Montgomery, ISQC, Chapter 8)::
+    39(3), 331-340)::
 
         Cpk_hat -/+ z_{1-alpha/2} * sqrt(1 / (9 n) + Cpk_hat**2 / (2 (n - 1)))
 
@@ -242,7 +243,7 @@ def cpm_interval(
     """Boyles' chi-square approximation confidence interval for Cpm.
 
     Formula (Boyles (1991), "The Taguchi Capability Index", *Journal of Quality Technology*
-    23(1), 17-26; Montgomery, ISQC, Chapter 8)::
+    23(1), 17-26)::
 
         V  = (xbar - T) / s
         nu = n (1 + V**2)**2 / (1 + 2 V**2)

@@ -1,7 +1,8 @@
 """Control chart limits against closed forms and a seeded Monte Carlo run.
 
 Expected values are derived in each docstring from the chart formulas in Montgomery,
-*Introduction to Statistical Quality Control* (Chapters 6 and 7), using closed forms of the
+*Introduction to Statistical Quality Control* (8th ed., chapters "Control Charts for Variables"
+and "Control Charts for Attributes"), using closed forms of the
 constants (d2(2) = 2 / sqrt(pi), d2(3) = 3 / sqrt(pi), c4(2) = sqrt(2 / pi)) so the expected
 numbers do not pass through the integration code.
 """
@@ -95,7 +96,8 @@ def test_baseline_limits_apply_to_later_points() -> None:
 def test_p_chart_variable_sizes() -> None:
     """D = 1, 2, 3 in n = 10, 20, 30: pbar = 6/60 = 0.1, sigma_i = sqrt(0.09 / n_i).
 
-    LCL = max(0, 0.1 - 3 sigma_i) is 0 for every n here (Montgomery, ISQC, Ch. 7).
+    LCL = max(0, 0.1 - 3 sigma_i) is 0 for every n here (Montgomery, ISQC, 8th ed., chapter
+    "Control Charts for Attributes").
     """
     chart = p_chart([1, 2, 3], [10, 20, 30])
     assert chart.center[0] == pytest.approx(0.1)
