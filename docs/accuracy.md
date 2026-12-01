@@ -11,10 +11,10 @@ built yet and are not covered here. Not regulatory advice.
 
 | Area | Test file | Expected values come from |
 |---|---|---|
-| Chart constants | `tests/test_constants.py` | Montgomery, *Introduction to Statistical Quality Control*, Appendix VI (n = 2..10); closed forms for n = 2 and 3; seeded Monte Carlo |
+| Chart constants | `tests/test_constants.py` | Fetchable tables: University of York control-chart factors ([PDF](https://www.york.ac.uk/depts/maths/histstat/tables/controlfactors.pdf)), NIST/SEMATECH e-Handbook 6.3.2.1 ([page](https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc321.htm)) and Wikipedia's c4 table, n = 2..10; closed forms for n = 2 and 3; seeded Monte Carlo |
 | Chart limits | `tests/test_charts.py` | Closed forms derived in each test from the chart formulas; seeded false-alarm Monte Carlo against 2(1 - Phi(3)) |
 | Run rules | `tests/test_rules.py` | Hand-built sequences from the rule definitions (Western Electric 1956; Nelson 1984); seeded Monte Carlo rates against closed forms |
-| Capability | `tests/test_capability.py` | Closed forms; Montgomery's hard-bake example (Cp = 1.192); chi-square(2) closed-form quantiles; seeded interval-coverage Monte Carlo; hypothesis properties (Cpk <= Cp, Ppk <= Pp, Cpm <= Pp) |
+| Capability | `tests/test_capability.py` | Closed forms (including a range-based Cp with subgroups of two, where Rbar / d2 = sqrt(pi) exactly); chi-square(2) closed-form quantiles; seeded interval-coverage Monte Carlo; hypothesis properties (Cpk <= Cp, Ppk <= Pp, Cpm <= Pp) |
 | CLI and examples | `tests/test_cli_and_examples.py` | Byte-for-byte regeneration of the seeded example data; recovery of the generating truth |
 
 ## Constants computed from first principles
@@ -42,9 +42,15 @@ for n in range(2, 11):
 10  3.0775  0.7971  0.9727  0.3083  0.2230  1.7770  0.9754  0.2837  1.7163
 ```
 
-Every value rounds to the printed table entry. One known difference: the printed E2 = 2.660 is
-3 / 1.128 from the rounded d2; the exact value is 3 sqrt(pi) / 2 = 2.6587, which the test
-asserts.
+Every value is within one unit in the last printed place of the York and NIST tables (the
+tables differ from each other by one unit in a few entries derived from rounded d2 and d3, for
+example D4(2): York 3.266, NIST 3.267, exact 3.2665). One known difference: a printed
+E2 = 2.660 is 3 / 1.128 from the rounded d2; the exact value is 3 sqrt(pi) / 2 = 2.6587, which
+the test asserts.
+
+An earlier version of this page and of `tests/test_capability.py` quoted a textbook worked
+example from memory. It could not be checked against a fetchable source, so it was replaced by
+a closed-form case.
 
 ## Interval coverage
 

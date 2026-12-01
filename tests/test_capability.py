@@ -1,4 +1,4 @@
-"""Capability indices and intervals against closed forms, a textbook example and Monte Carlo.
+"""Capability indices and intervals against closed forms and seeded Monte Carlo.
 
 Every expected value names where it comes from. "Closed form" means the number is derived in
 the test's docstring by hand from the defining formula, not by calling the code under test.
@@ -31,15 +31,20 @@ from procval.capability import (
 Z975 = 1.959963984540054  # standard normal 97.5 % quantile (closed-form constant)
 
 
-def test_textbook_hard_bake_example() -> None:
-    """Montgomery, ISQC, Chapter 6, hard-bake flow-width example.
+def test_cp_from_range_estimate_closed_form() -> None:
+    """Range-based Cp with subgroups of two (closed form, replaces an unverified textbook quote).
 
-    The text estimates sigma = Rbar / d2 = 0.32521 / 2.326 = 0.1398 from 25 subgroups of five
-    and, with LSL = 1.00 and USL = 2.00 microns, Cp = 1 / (6 * 0.1398) = 1.192. The numbers are
-    quoted from the textbook; the arithmetic is rechecked here: 1 / 0.8388 = 1.1922.
+    Subgroups (0, 1), (0, 3), (0, 2), (0, 2): Rbar = 2. For n = 2, d2 = E|Z1 - Z2| = 2 / sqrt(pi),
+    so sigma_within = Rbar / d2 = sqrt(pi) = 1.7724539. With LSL 0 and USL 6 * sqrt(pi),
+    Cp = 6 sqrt(pi) / (6 sqrt(pi)) = 1 exactly; with USL 12, Cp = 2 / sqrt(pi) = 1.1283792.
     """
-    assert cp(1.00, 2.00, 0.1398) == pytest.approx(1.192, abs=0.0005)
-    assert 0.32521 / 2.326 == pytest.approx(0.1398, abs=0.00005)
+    data = [0.0, 1.0, 0.0, 3.0, 0.0, 2.0, 0.0, 2.0]
+    sigma = sigma_within(data, 2)
+    assert sigma == pytest.approx(math.sqrt(math.pi), rel=1e-10)
+    assert cp(0.0, 6.0 * math.sqrt(math.pi), sigma) == pytest.approx(1.0, rel=1e-10)
+    assert cp(0.0, 12.0, sigma) == pytest.approx(2.0 / math.sqrt(math.pi), rel=1e-10)
+    rep = capability(data, lsl=0.0, usl=12.0, subgroup_size=2)
+    assert rep.cp == pytest.approx(2.0 / math.sqrt(math.pi), rel=1e-10)
 
 
 def test_indices_closed_form() -> None:
