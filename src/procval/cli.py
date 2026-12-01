@@ -442,11 +442,15 @@ def _finite(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
 def _grr_text(res: GaugeRR) -> str:
     title = "ANOVA" if res.method == "anova" else "average and range"
     lines = [
-        f"Gauge R&R by {title}: {res.n_parts} parts x {res.n_operators} operators x "
-        f"{res.n_trials} trials",
+        f"Gauge R&R by {title}: {_plural(res.n_parts, 'part')} x "
+        f"{_plural(res.n_operators, 'operator')} x {_plural(res.n_trials, 'trial')}",
     ]
     if res.anova:
         lines += ["", f"{'source':<17}{'df':>4}{'SS':>13}{'MS':>13}{'F':>10}{'p':>9}"]

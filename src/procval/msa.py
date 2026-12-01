@@ -121,6 +121,11 @@ def _check_study(y: FloatArray | Sequence[Sequence[Sequence[float]]]) -> FloatAr
         raise ValueError("need at least 2 parts, 1 operator and 2 trials")
     if not np.all(np.isfinite(arr)):
         raise ValueError("data contains non-finite values")
+    if np.ptp(arr) == 0:
+        raise ValueError(
+            "the study has no variation: every reading is the same, so every variance "
+            "component is zero and the percentages are undefined"
+        )
     return arr
 
 

@@ -406,3 +406,17 @@ def test_plan_attribute_lot_prints_defectives_and_warns() -> None:
     )
     rec = json.loads(as_json.output)
     assert (rec["d_aql"], rec["d_rql"]) == (5, 25)
+
+
+def test_grr_constant_data_and_one_operator(tmp_path: Path) -> None:
+    const = tmp_path / "const.csv"
+    rows = [f"{p},{o},5" for p in range(3) for o in range(2) for _ in range(2)]
+    const.write_text("part,operator,y\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    bad = runner.invoke(app, ["grr", str(const), "-c", "y"])
+    assert bad.exit_code == 2 and "no variation" in bad.output
+    one = tmp_path / "one.csv"
+    rows = [f"{p},A,{p + 0.1 * t}" for p in range(3) for t in range(2)]
+    one.write_text("part,operator,y\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    ok = runner.invoke(app, ["grr", str(one), "-c", "y", "--method", "average-range"])
+    assert ok.exit_code == 0, ok.output
+    assert "3 parts x 1 operator x 2 trials" in ok.output
