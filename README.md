@@ -20,9 +20,9 @@ on purpose. (Opinion of the authors.)
 
 ## Demo
 
-Every block below is pasted from a real run on 2026-12-01 against the synthetic, fictional
-data in [`examples/`](examples/README.md), generated with a fixed seed by
-`examples/generate.py`.
+Every block below is pasted from a real run on 2026-12-01 (procval at the commit that last
+changed this file) against the synthetic, fictional data in [`examples/`](examples/README.md),
+generated with a fixed seed by `examples/generate.py`.
 
 ### Capability
 
@@ -33,18 +33,22 @@ LSL 9.7000  USL 10.4000  target 10.0500
 mean 9.99477  sigma within 0.100698  sigma overall 0.101899
 
 index     value  95% interval
-Cp       1.1586  [1.0145, 1.3025]
-Cpk      0.9757  [0.8410, 1.1105]
+Cp       1.1586  not provided (within sigma)
+Cpk      0.9757  not provided (within sigma)
 Pp       1.1449  [1.0025, 1.2871]
 Ppk      0.9643  [0.8308, 1.0977]
 Cpm      1.0066  [0.8851, 1.1278]
 
 normality (Shapiro-Wilk): W = 0.9834, p = 0.128, not rejected at alpha 0.05
-Intervals: Cp, Pp chi-square; Cpk, Ppk Bissell (1990); Cpm Boyles (1991).
+Intervals: Pp chi-square (exact); Ppk Bissell (1990); Cpm Boyles (1991).
+Cp and Cpk use the within sigma; no interval is given because the chi-square degrees of freedom the intervals assume do not apply to it.
 ```
 
-The data were drawn from N(10.0, 0.1), so the true Cp is 1.1667 and Cpk 1.0
-(`examples/truth.json`); both 95 % intervals contain them.
+The data were drawn from N(10.0, 0.1), so the true Cp (= Pp) is 1.1667 and Cpk (= Ppk) 1.0
+(`examples/truth.json`); the 95 % intervals for Pp and Ppk contain them. Cp and Cpk get no
+interval: applied to a within sigma (here Rbar/d2) the chi-square and Bissell intervals cover
+only 0.87 to 0.92 at nominal 0.95 in a seeded Monte Carlo run
+([docs/accuracy.md](docs/accuracy.md#interval-coverage)).
 
 ### Control chart
 
@@ -69,11 +73,14 @@ Xbar chart: 30 points, limits from the first 20
 R chart: 30 points, limits from the first 20
   CL 5.11949  LCL 0  UCL 10.8252
   beyond limits: none
-  no signal: WE1, WE2, WE3, WE4, N1, N2, N3, N4, N5, N6, N7, N8
+  no signal: WE1, N1
+  run rules: test 1 only on a dispersion chart (--dispersion-rules all)
 ```
 
 The mean shifts from 50 to 53 at subgroup index 20 in the generating model; the first signal
-is at index 20.
+is at index 20. The R, S and MR charts get test 1 (a point beyond the limits) only, unless
+`--dispersion-rules all` is given: on these skewed statistics the zone and run rules flag most
+in-control series (measured in [docs/accuracy.md](docs/accuracy.md#run-rules-on-dispersion-charts)).
 
 ### Gauge R&R
 
@@ -129,6 +136,23 @@ achieved: Pa(AQL) = 0.9557 (producer risk 0.0443), Pa(RQL) = 0.0992 (consumer ri
      0.075    0.0091
        0.1    0.0006
 
+$ uv run procval plan attribute --aql 0.005 --rql 0.05 --lot-size 200
+procval 0.1.0 plan attribute (hypergeometric, lot size 200)
+AQL 0.005 (producer risk <= 0.05), RQL 0.05 (consumer risk <= 0.1)
+
+lot defectives: D at AQL = 1, D at RQL = 10 (D = floor(p N + 1/2), round half up)
+sample n = 67, accept if at most c = 1 nonconforming
+achieved: Pa(AQL) = 1.0000 (producer risk 0.0000), Pa(RQL) = 0.0962 (consumer risk 0.0962)
+
+         p        Pa
+         0    1.0000
+     0.005    1.0000
+    0.0125    0.7396
+     0.025    0.4559
+      0.05    0.0962
+     0.075    0.0157
+       0.1    0.0022
+
 $ uv run procval plan reliability --confidence 0.95 --reliability 0.95
 procval 0.1.0 plan reliability
 test n = 59 units with at most 0 failure(s) to show reliability >= 0.95 at 0.95 confidence
@@ -139,21 +163,33 @@ procval 0.1.0 plan tolerance (two-sided normal)
 n = 24 gives k = 3.4888 <= 3.5 for 0.99 coverage at 0.95 confidence
 ```
 
-Plans are computed from the binomial, hypergeometric and noncentral t distributions; no
-standard sampling table is copied.
+Attribute plans come from the binomial and hypergeometric distributions; the one-sided
+tolerance factor from the noncentral t distribution and the two-sided factor `k2` by numerical
+integration over the sample mean (it is not a noncentral t quantile). No standard sampling
+table is copied. With a finite lot the command prints the number of nonconforming items it
+assumes at the AQL and RQL, rounded half up, and warns when that number is 0 at the AQL (the
+producer's risk is then untested).
 
 ### Validation report
 
 ```console
 $ uv run procval report examples/sealing_validation.yaml -o report.md
 wrote report.md (PASS)
+$ uv run procval report neg.yaml      # an attribute item with failures: -3
+error: PQ/PQ-9: data.failures must be a whole number of at least 0, got -3
+$ echo $?
+2
 ```
 
 `examples/sealing_validation.yaml` describes IQ checks, OQ runs at three corners of the
 operating window and PQ runs for a fictional heat sealer. An excerpt of the `report.md` it
-wrote (the full report also has the header, purpose, scope, IQ and OQ tables):
+wrote (the full report also has the purpose, scope, IQ and OQ tables):
 
 ```markdown
+# Report: Heat-seal process validation, pouch sealer PS-1
+
+> Not regulatory advice. A calculation record produced by software; it does not replace review and approval under the user's quality system.
+
 ## Summary
 
 Overall: **PASS**. 10 of 10 items met their acceptance criteria.
@@ -236,7 +272,7 @@ k_two_sided(30, 0.99, 0.95)  # exact two-sided tolerance factor
 
 | Module | Contents |
 |---|---|
-| `procval.capability` | Cp, Cpk, Pp, Ppk, Cpm; chi-square, Bissell and Boyles intervals; Shapiro-Wilk check; percentile (non-normal) method; one-sided specs |
+| `procval.capability` | Cp, Cpk, Pp, Ppk, Cpm; chi-square (Pp), Bissell (Ppk) and Boyles (Cpm) intervals; Shapiro-Wilk check; percentile (non-normal) method; one-sided specs |
 | `procval.control` | Xbar-R, Xbar-S, I-MR, p, np, c, u charts with baseline limits; constants computed from the range and s distributions; Western Electric and Nelson rules |
 | `procval.msa` | Gauge R&R by ANOVA (interaction kept, pooled, or chosen at alpha-to-remove 0.25) and by average and range; %contribution, %study variation, %tolerance, ndc; Cohen and Fleiss kappa; attribute agreement within, between and against a reference |
 | `procval.sampling` | Binomial and hypergeometric OC curves; single plan search for AQL/RQL and risks; success-run and f-failure reliability sample sizes; Clopper-Pearson demonstrated reliability; exact one- and two-sided normal tolerance factors and sample sizes |
@@ -253,7 +289,7 @@ Monte Carlo coverage and against Howe's approximation as printed by NIST. The fu
 with:
 
 ```bash
-uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest --cov=procval --cov-fail-under=95
 ```
 
 ## Limitations
@@ -268,9 +304,21 @@ uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 - The methods assume what their docstrings say: normality for capability intervals and
   tolerance factors, a balanced crossed design for gauge R&R, independent items for sampling.
   procval checks some of this (a Shapiro-Wilk test, balance) but cannot check it all.
+- Confidence intervals are given only for Pp, Ppk and Cpm, which use the sample standard
+  deviation. Cp and Cpk use a within sigma (MRbar/d2, Rbar/d2 or sbar/c4); the chi-square and
+  Bissell intervals do not apply to it (seeded Monte Carlo coverage 0.87 to 0.92 at nominal
+  0.95), and procval does not offer an interval for them. A `cpk_min` rule therefore takes no
+  `lower_bound`; use `ppk_min`.
+- Cpm accepts only the midpoint of the limits as its target. The form for an asymmetric target
+  has not been verified against a fetchable source, so another target is an error.
+- On R, S and MR charts the command line applies only test 1 (beyond the limits) by default.
+  Even test 1 alone signals in a large share of long in-control series on an MR chart, because
+  the moving range is skewed (see docs/accuracy.md); read MR signals with care.
+- CSV input is comma-separated UTF-8 (a byte order mark is accepted). Semicolon-, tab- or
+  bar-separated files are refused with a message.
 - Gauge R&R reports point estimates only; confidence intervals on the variance components are
   not implemented. Kappa has a null test for Fleiss only.
-- No plotting yet.
+- No plotting.
 
 ## Continuous integration
 

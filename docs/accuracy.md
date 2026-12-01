@@ -4,7 +4,7 @@ generated_by: Claude Opus 5.5 (claude-opus-5-5)
 # Accuracy checks
 
 Each check below names its command; the output shown is a real run on 2026-12-01 (Python
-3.13.14, the versions pinned in `uv.lock`). Not regulatory advice.
+3.13.14, uv 0.11.21, the versions pinned in `uv.lock`). Not regulatory advice.
 
 Rule for every test: the expected value comes from a closed form derived in the test's
 docstring, an independent computation, a seeded Monte Carlo run with its tolerance stated, or a
@@ -21,9 +21,10 @@ the URL is given; nothing is quoted from memory.
 | Capability | `tests/test_capability.py` | Closed forms (including a range-based Cp with subgroups of two, where Rbar / d2 = sqrt(pi) exactly); chi-square(2) closed-form quantiles; seeded interval-coverage Monte Carlo; hypothesis properties (Cpk <= Cp, Ppk <= Pp, Cpm <= Pp) |
 | Gauge R&R | `tests/test_msa.py` | Hand-derived ANOVA table and components for a 2 x 2 x 2 study; average-and-range closed form using d2(2)**2 = 4/pi and d3(2)**2 = 2 - 4/pi; sums of squares against independent least-squares fits (`numpy.linalg.lstsq`) of nested dummy-variable models; seeded Monte Carlo recovery of known variance components; hypothesis properties (location and scale invariance) |
 | Kappa | `tests/test_msa.py` | Hand-derived Cohen and Fleiss examples; Fleiss = Cohen with equal marginals; seeded Monte Carlo check of the Fleiss-Nee-Landis null standard error |
-| Sampling | `tests/test_sampling.py` | Binomial and hypergeometric closed forms; plan search against exhaustive search over (n, c); success-run closed form; Clopper-Pearson closed form at f = 0; hypothesis properties (OC curve falls with p, n rises with confidence and reliability) |
+| Sampling | `tests/test_sampling.py` | Binomial and hypergeometric closed forms; lot defectives rounded half up, by hand; plan search against exhaustive search over (n, c); success-run closed form; Clopper-Pearson closed form at f = 0; hypothesis properties (OC curve falls with p, n rises with confidence and reliability) |
 | Tolerance factors | `tests/test_sampling.py` | Seeded Monte Carlo coverage; Howe's approximation as printed in the NIST/SEMATECH e-Handbook, Section 7.2.6.3 ([page](https://www.itl.nist.gov/div898/handbook/prc/section2/prc263.htm)); large-n limit |
-| Validation reports | `tests/test_validation.py` | Hand-derived verdicts for every rule; per-file SHA-256 recomputed with `hashlib`; byte-identical output across runs |
+| Validation reports | `tests/test_validation.py` | Hand-derived verdicts for every rule; every rule key and value type checked at load (impossible evidence such as `failures: -3` is refused); per-file SHA-256 recomputed with `hashlib`; byte-identical output across runs |
+| Input checks | `tests/test_errors.py`, `tests/test_cli_and_examples.py` | Each public function's documented refusals; every load or usage error exits 2 on the command line |
 | CLI and examples | `tests/test_cli_and_examples.py` | Byte-for-byte regeneration of the seeded example data; recovery of the generating truth |
 
 ## Constants computed from first principles
@@ -63,21 +64,118 @@ a closed-form case.
 
 ## Interval coverage
 
+procval gives confidence intervals only for the indices built on the sample standard deviation
+(Pp, Ppk, Cpm). The test `test_interval_coverage_monte_carlo` checks them at n = 60:
+
 ```bash
 uv run python -c "
 import sys; sys.path.insert(0, 'tests')
 from test_capability import _coverage
-cp, cpk, cpm = _coverage(60, 4000, 2024)
-print(f'coverage of nominal 95% intervals, n=60, 4000 samples, seed 2024: Cp {cp:.4f}  Cpk {cpk:.4f}  Cpm {cpm:.4f}')
+pp, ppk, cpm = _coverage(60, 4000, 2024)
+print(f'coverage of nominal 95% intervals, n=60, 4000 samples, seed 2024: Pp {pp:.4f}  Ppk {ppk:.4f}  Cpm {cpm:.4f}')
 "
 ```
 
 ```text
-coverage of nominal 95% intervals, n=60, 4000 samples, seed 2024: Cp 0.9470  Cpk 0.9510  Cpm 0.9447
+coverage of nominal 95% intervals, n=60, 4000 samples, seed 2024: Pp 0.9470  Ppk 0.9510  Cpm 0.9447
 ```
 
 The binomial standard error at 4000 samples is 0.0034, so all three are within two standard
 errors of 0.95 (interpretation of the run above).
+
+Why Cp and Cpk have no interval: the same chi-square (Cp) and Bissell (Cpk) formulas applied
+to a within sigma under-cover. Columns marked `*` are those formulas on the within sigma, which
+procval no longer offers; the others are what it reports. Population N(0, 1), specs -3 and 4,
+Cpm target at the midpoint 0.5:
+
+```bash
+uv run python -c "
+import math, numpy as np
+from procval.capability import cp, cp_interval, cpk, cpk_interval, cpm, cpm_interval, sigma_overall, sigma_within
+rng = np.random.default_rng(20261201); reps = 20000
+LSL, USL, T = -3.0, 4.0, 0.5            # N(0, 1): true Cp = Pp = 7/6, Cpk = Ppk = 1
+true = {'Cp': 7/6, 'Cpk': 1.0, 'Pp': 7/6, 'Ppk': 1.0, 'Cpm': 7 / (6 * math.sqrt(1.25))}
+print('coverage of nominal 95% intervals, 20000 samples each, seed 20261201')
+print('  n  sub  within sigma    Cp*     Cpk*    Pp      Ppk     Cpm')
+for n, sub in [(30, 1), (100, 1), (30, 5), (125, 5), (200, 5)]:
+    hit = dict.fromkeys(true, 0)
+    for _ in range(reps):
+        y = rng.standard_normal(n); sw, so, m = sigma_within(y, sub), sigma_overall(y), float(y.mean())
+        ivs = {'Cp': cp_interval(cp(LSL, USL, sw), n), 'Cpk': cpk_interval(cpk(m, sw, LSL, USL), n),
+               'Pp': cp_interval(cp(LSL, USL, so), n), 'Ppk': cpk_interval(cpk(m, so, LSL, USL), n),
+               'Cpm': cpm_interval(cpm(LSL, USL, m, so, T), n, m, so, T)}
+        for k, ci in ivs.items(): hit[k] += ci.lower <= true[k] <= ci.upper
+    name = 'MRbar/d2' if sub == 1 else 'Rbar/d2'
+    print(f'{n:3d} {sub:4d}  {name:<12}' + ''.join(f'{hit[k] / reps:8.4f}' for k in true))
+"
+```
+
+```text
+coverage of nominal 95% intervals, 20000 samples each, seed 20261201
+  n  sub  within sigma    Cp*     Cpk*    Pp      Ppk     Cpm
+ 30    1  MRbar/d2      0.8756  0.8927  0.9510  0.9518  0.9435
+100    1  MRbar/d2      0.8721  0.8857  0.9489  0.9476  0.9474
+ 30    5  Rbar/d2       0.9073  0.9184  0.9499  0.9516  0.9434
+125    5  Rbar/d2       0.9078  0.9142  0.9502  0.9511  0.9495
+200    5  Rbar/d2       0.9078  0.9155  0.9476  0.9488  0.9498
+```
+
+At 20000 samples the binomial standard error is 0.0015. The within-sigma intervals cover 0.87
+to 0.92, far below 0.95, at every size tried; Pp, Ppk and Cpm are within 0.007 of 0.95
+(interpretation of the run above). The chi-square interval assumes `(n - 1) s**2 / sigma**2`
+is chi-square with `n - 1` degrees of freedom, which holds for the sample standard deviation
+but not for MRbar/d2 or Rbar/d2 (opinion on the cause, consistent with the run: the moving
+range uses overlapping pairs and the subgroup ranges carry fewer effective degrees of freedom).
+`test_within_sigma_chi_square_interval_undercovers` repeats the n = 30 individuals case at
+4000 samples.
+
+Cpm accepts only the midpoint target. With a target off the midpoint the symmetric form
+`(USL - LSL) / (6 tau)` overstates capability (specs 0 and 10, mean = target = 9, sigma 1
+gives 1.667 although the target is one sigma from the USL); the form for an asymmetric target
+was not verified against a fetchable source (the NIST/SEMATECH e-Handbook, section 6.1.6,
+[page](https://www.itl.nist.gov/div898/handbook/pmc/section1/pmc16.htm), gives only the
+symmetric form), so procval refuses it (`test_cpm_refuses_a_target_off_the_midpoint`).
+
+## Run rules on dispersion charts
+
+The zone and run rules assume a roughly symmetric plotted statistic. The range and moving
+range are skewed, and moving ranges overlap, so `procval chart` applies only test 1 to the R,
+S and MR charts unless `--dispersion-rules all` is given. Fraction of in-control series that
+signal anywhere, I-MR on 200 points and Xbar-R on 100 subgroups of 5, limits from all points:
+
+```bash
+uv run python -c "
+import numpy as np
+from procval.control import WESTERN_ELECTRIC_RULES as WE, apply_rules, imr_chart, xbar_r_chart
+rng = np.random.default_rng(20261201); reps = 4000
+cnt = {(c, r): 0 for c in ('I', 'MR', 'Xbar', 'R') for r in ('all', 'test1')}
+for _ in range(reps):
+    for ch in (*imr_chart(rng.standard_normal(200)), *xbar_r_chart(rng.standard_normal((100, 5)))):
+        for label, rules in (('all', WE), ('test1', {'WE1': WE['WE1']})):
+            cnt[(ch.name, label)] += any(apply_rules(rules, ch.values, ch.center, ch.sigma).values())
+print('fraction of 4000 in-control series with any signal (seed 20261201)')
+print('chart  WE1-WE4  WE1 only')
+for c in ('I', 'MR', 'Xbar', 'R'):
+    print(f'{c:<5}{cnt[(c, \"all\")] / reps:9.3f}{cnt[(c, \"test1\")] / reps:10.3f}')
+"
+```
+
+```text
+fraction of 4000 in-control series with any signal (seed 20261201)
+chart  WE1-WE4  WE1 only
+I        0.867     0.421
+MR       0.996     0.827
+Xbar     0.626     0.238
+R        0.702     0.364
+```
+
+Dropping tests 2 to 4 cuts the MR rate from 0.996 to 0.827 and the R rate from 0.702 to 0.364
+(reading of the run above). For the I and Xbar charts test 1 alone gives 0.421 and 0.238,
+close to the `1 - (1 - 0.0027)**k` expected for k independent points (0.42 for 200, 0.24
+for 100). On the MR chart test 1 alone still signals in most 200-point series: the MR
+upper limit `D4 * MRbar` cuts a skewed distribution, so its per-point false-alarm rate is
+well above 0.0027 (interpretation; not measured per point here). This is stated in the README
+limitations.
 
 ## Gauge R&R: recovery of known variance components
 
@@ -225,12 +323,16 @@ approximation is within 1 % of the exact factor in these cases and closer as n g
 ## Whole suite
 
 ```bash
-uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest -q
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest -q --cov=procval --cov-fail-under=95
 ```
 
 ```text
 All checks passed!
-25 files already formatted
-Success: no issues found in 20 source files
-130 passed in 27.26s
+27 files already formatted
+Success: no issues found in 22 source files
+TOTAL                               1668     62    96%
+Required test coverage of 95% reached. Total coverage: 96.28%
+227 passed in 33.79s
 ```
+
+(The per-file coverage table is cut to its total line.)
